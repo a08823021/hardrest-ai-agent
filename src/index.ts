@@ -7,7 +7,7 @@ import { spawnSync } from 'child_process';
 import dotenv from 'dotenv';
 import chalk from 'chalk';
 import { Spinner } from './spinner.js';
-import { VeniceAgent } from './agent.js';
+import { HardrestAgent } from './agent.js';
 import { loadConfig } from './config.js';
 import { saveSession, loadSession, listSessions, deleteSession, pruneSessions } from './session.js';
 import { compileExtraDenylist, isCatastrophic } from './denylist.js';
@@ -294,7 +294,7 @@ let streaming = false;
 let controller: AbortController | null = null;
 let rl: readline.Interface;
 
-const agent = new VeniceAgent({
+const agent = new HardrestAgent({
   apiKey: config.apiKey,
   baseUrl: config.baseUrl,
   model: config.model,

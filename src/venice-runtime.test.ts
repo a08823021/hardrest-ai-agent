@@ -78,6 +78,7 @@ describe('Venice GLM runtime behavior', () => {
     const agent = new VeniceAgent({
       apiKey: 'test',
       model: HERETIC,
+      baseUrl: 'https://api.venice.ai/api/v1',
       contextTokens: 96000,
       contextTokensConfigured: false,
       onNotice: (message) => notices.push(message)
@@ -108,6 +109,7 @@ describe('Venice GLM runtime behavior', () => {
     const agent = new VeniceAgent({
       apiKey: 'test',
       model: HERETIC,
+      baseUrl: 'https://api.venice.ai/api/v1',
       contextTokens: 123456,
       contextTokensConfigured: true
     });
@@ -133,6 +135,7 @@ describe('Venice GLM runtime behavior', () => {
     const agent = new VeniceAgent({
       apiKey: 'test',
       model: HERETIC,
+      baseUrl: 'https://api.venice.ai/api/v1',
       contextTokensConfigured: false,
       onNotice: (message) => notices.push(message)
     });
@@ -159,6 +162,7 @@ describe('Venice GLM runtime behavior', () => {
     const agent = new VeniceAgent({
       apiKey: 'test',
       model: HERETIC,
+      baseUrl: 'https://api.venice.ai/api/v1',
       contextTokensConfigured: false
     });
     let requestOptions: any;

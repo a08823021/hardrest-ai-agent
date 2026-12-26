@@ -7,6 +7,9 @@ import { buildSummaryRequest, summaryMessage, SUMMARY_HEADER } from './summarize
 import { splitThink } from './think.js';
 import { resolveProviderProfile, type ProviderProfile } from './provider.js';
 import { validateToolCall } from './tool-validation.js';
+import type { AgentEvent, AgentEventHandler } from './events.js';
+import fs from 'fs';
+import path from 'path';
 
 export interface SummarizeResult {
   summary: string;
@@ -152,9 +155,10 @@ export interface AgentConfig {
   onToolEnd?: (name: string, result: string) => void;
   onConfirm?: (name: string, args: any) => Promise<boolean>;
   onNotice?: (message: string) => void;
+  onEvent?: AgentEventHandler;
 }
 
-export class VeniceAgent {
+export class HardrestAgent {
   private client: OpenAI;
   private provider: ProviderProfile;
   private model: string;
@@ -181,13 +185,14 @@ export class VeniceAgent {
   private onToolEnd?: (name: string, result: string) => void;
   private onConfirm?: (name: string, args: any) => Promise<boolean>;
   private onNotice?: (message: string) => void;
+  private onEvent?: AgentEventHandler;
   private toolPolicy: ToolPolicy;
   private baseToolOutputChars: number;
   private onBeforeFileMutation?: (path: string) => void;
 
   constructor(config: AgentConfig) {
-    const baseURL = config.baseUrl || 'https://api.venice.ai/api/v1';
-    this.model = config.model || 'olafangensan-glm-4.7-flash-heretic';
+    const baseURL = config.baseUrl || 'https://griphubrouter.web.id/v1';
+    this.model = config.model || 'gpt-6-luna';
     // CLI config passes contextTokensConfigured:false for provider defaults. Direct
     // embedders that pass a contextTokens value without the marker retain the old
     // behavior: that value is treated as an explicit override and is never replaced.
@@ -196,7 +201,7 @@ export class VeniceAgent {
       (config.contextTokensConfigured !== false && config.contextTokens !== undefined);
     const contextOverride = this.contextTokensConfigured ? config.contextTokens : undefined;
     this.provider = resolveProviderProfile(baseURL, this.model, contextOverride);
-    this.client = new OpenAI({ apiKey: config.apiKey || 'opend-local-no-key', baseURL: this.provider.baseUrl });
+    this.client = new OpenAI({ apiKey: config.apiKey || 'hardrest-local-no-key', baseURL: this.provider.baseUrl });
     this.posture = config.posture || 'coding';
     this.contextTokens = this.provider.contextTokens;
     this.maxRetries = config.maxRetries ?? 3;
@@ -209,11 +214,11 @@ export class VeniceAgent {
     this.maxIterations =
       Number.isInteger(config.maxIterations) && (config.maxIterations as number) >= 1
         ? (config.maxIterations as number)
-        : 50;
+        : 24;
     this.commandTimeoutMs =
       Number.isInteger(config.commandTimeoutMs) && (config.commandTimeoutMs as number) >= 1000
         ? (config.commandTimeoutMs as number)
-        : 30000;
+        : 60000;
     // Same defense-in-depth as the limits above: config.ts sanitizes these, but a
     // direct embedder/test could pass a non-boolean (a truthy string "false" would
     // wrongly enable summarization) or a bad token budget (NaN-ing the summary
@@ -236,6 +241,7 @@ export class VeniceAgent {
     this.onToolEnd = config.onToolEnd;
     this.onConfirm = config.onConfirm;
     this.onNotice = config.onNotice;
+    this.onEvent = config.onEvent;
     this.toolPolicy = config.toolPolicy ?? createToolPolicy({ timeoutMs: this.commandTimeoutMs });
     // Preserve the policy's original ceiling so a provider-discovered larger
     // context can raise the derived cap without overriding an explicitly smaller
@@ -329,8 +335,34 @@ export class VeniceAgent {
     );
   }
 
+  private emit(event: AgentEvent): void {
+    try {
+      this.onEvent?.(event);
+    } catch {
+      // A broken UI handler must never break the agent loop.
+    }
+  }
+
   private systemPrompt(): string {
-    return systemPromptFor(this.posture, { model: this.model, provider: this.provider.label });
+    const base = systemPromptFor(this.posture, { model: this.model, provider: this.provider.label });
+    // Project rules: AGENTS.md in the workspace root, capped so a huge file
+    // cannot eat the context window. Read once per prompt build.
+    try {
+      const rulesPath = path.join(this.toolPolicy.workspaceRoot, 'AGENTS.md');
+      const rules = fs.readFileSync(rulesPath, 'utf-8').slice(0, 12000).trim();
+      if (rules) return `${base}\n\nProject rules from AGENTS.md:\n${rules}`;
+    } catch {
+      // No AGENTS.md is normal.
+    }
+    return base;
+  }
+
+  setModel(model: string): void {
+    if (!model.trim()) return;
+    this.model = model.trim();
+    if (this.messages[0]?.role === 'system') {
+      this.messages[0] = { role: 'system', content: this.systemPrompt() };
+    }
   }
 
   getProviderProfile(): ProviderProfile {
@@ -700,12 +732,23 @@ export class VeniceAgent {
       throw err;
     }
 
+    this.emit({ type: 'turn-start', model: this.model, provider: this.provider.label });
     this.messages.push({ role: 'user', content: userInput });
 
     const MAX_ITERATIONS = this.maxIterations;
     let iterations = 0;
 
     while (iterations++ < MAX_ITERATIONS) {
+      this.emit({ type: 'round-start', round: iterations, maxRounds: MAX_ITERATIONS });
+      if (iterations === 8) {
+        this.messages.push({
+          role: 'system',
+          content:
+            'Convergence checkpoint: state your leading hypothesis, the evidence for it, ' +
+            'what would falsify it, and your one next action. Tool results are authoritative. ' +
+            'A denied or failed mutation was NOT applied. Verify mutations with read_file or git diff.'
+        });
+      }
       try {
         await this.applyPruneAndSummarize(signal);
       } catch (err: any) {
@@ -754,8 +797,12 @@ export class VeniceAgent {
       if (assembledToolCalls.length > 0) assistantMsg.tool_calls = assembledToolCalls;
       this.messages.push(assistantMsg);
 
-      if (aborted) return content; // cancelled mid-stream — keep the partial answer
+      if (aborted) {
+        this.emit({ type: 'turn-end', content, rounds: iterations });
+        return content; // cancelled mid-stream — keep the partial answer
+      }
       if (assembledToolCalls.length === 0) {
+        this.emit({ type: 'turn-end', content, rounds: iterations });
         return content;
       }
 
@@ -785,12 +832,13 @@ export class VeniceAgent {
           continue;
         }
 
+        this.emit({ type: 'tool-start', name, args });
         this.onToolStart?.(name, args);
 
         if (this.onConfirm && DESTRUCTIVE_TOOLS.has(name)) {
           const approved = await this.onConfirm(name, args);
           if (!approved) {
-            const deniedMsg = 'Tool execution denied by user.';
+            const deniedMsg = 'NOT APPLIED: tool execution denied by user. The change did not happen.';
             this.onToolEnd?.(name, deniedMsg);
             this.messages.push({ role: 'tool', tool_call_id: tc.id, name, content: deniedMsg });
             continue;
@@ -827,7 +875,16 @@ export class VeniceAgent {
           result = 'Error: ' + err.message;
         }
 
+        if (DESTRUCTIVE_TOOLS.has(name) && result.startsWith('Error:')) {
+          result = 'NOT APPLIED: ' + result;
+        }
         result = this.capToolResult(result);
+        this.emit({
+          type: 'tool-end',
+          name,
+          result,
+          applied: !result.startsWith('NOT APPLIED')
+        });
         this.onToolEnd?.(name, result);
         this.messages.push({ role: 'tool', tool_call_id: tc.id, name, content: result });
       }
@@ -840,3 +897,6 @@ export class VeniceAgent {
     return capMsg;
   }
 }
+
+// Legacy name from the opend-ai era. Kept so embedders and tests keep working.
+export { HardrestAgent as VeniceAgent };
