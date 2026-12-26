@@ -38,6 +38,11 @@ Their tools appear as `mcp__<server>__<tool>` and always ask before they run.
 The agent can also delegate read-only research to a child agent with the
 `spawn_subagent` tool. The child cannot write, edit, or run commands.
 
+Full-screen TUI layout: run `hardrest --tui` or set `HARDREST_TUI=1`.
+Header bar, scrollable transcript (PgUp/PgDn), command hint line, status
+bar, and an editable input line with history. Approval is one key: y, n, a.
+The classic readline UI stays the default.
+
 Useful commands: `/doctor` checks provider and sandbox, `/mcp` lists MCP
 tools, `/commands` lists
 commands, `/copy` copies the last answer, `/resume` loads the last session,

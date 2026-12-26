@@ -15,6 +15,8 @@
 - MCP client over stdio: mcpServers config, namespaced tools, confirm before run
 - spawn_subagent tool: read-only child agent, depth limit 1, 8 rounds max
 - New command: /mcp
+- Full-screen TUI layout with --tui / HARDREST_TUI=1: header, scrollable
+  transcript, hint line, status bar, history, one-key approval
 
 ## 2026-08-29
 - Prepare public npm distribution as `@sudotsu/opend-ai`, with guarded publishes, `npm install -g @sudotsu/opend-ai`, and `npx @sudotsu/opend-ai`

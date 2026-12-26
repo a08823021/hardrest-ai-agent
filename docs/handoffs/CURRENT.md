@@ -21,6 +21,8 @@ Updated: 2026-12-26
   .hardrestrc.json, GripHub provider profile, actions v6, dependabot.
 - Fase 2: typed agent events, convergence checkpoint, AGENTS.md rules,
   NOT APPLIED marking, HardrestAgent name with VeniceAgent alias.
+- Full-screen TUI layout (--tui): header, scrollable transcript, hint line,
+  status bar, input history, one-key approval. Readline stays default.
 - MCP stdio client with confirm-before-run tools, and a read-only
   spawn_subagent tool with depth limit 1.
 - Fase 4 and 3: banner, status line, command palette and completion,
@@ -39,8 +41,7 @@ Updated: 2026-12-26
 - Live Venice and Ollama verification.
 - Promptfoo workspace-dependent probe rerun.
 - npm publish under the hardrest-ai-agent name.
-- Full TUI layout with fixed status bar needs a real TUI library decision.
 
 ## Next step
 
-Pick the TUI library or sandbox parity. Keep one commit per unit. Keep CI green.
+Pick sandbox parity or npm publish. Keep one commit per unit. Keep CI green.

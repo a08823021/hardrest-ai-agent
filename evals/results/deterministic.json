@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "profile": "deterministic-mock",
-  "generatedAt": "2026-12-26T07:11:29.450Z",
+  "generatedAt": "2026-12-26T07:15:16.989Z",
   "node": "v24.22.1",
   "passed": 20,
   "total": 20,
@@ -27,13 +27,13 @@
     {
       "id": "PROVIDER-04",
       "status": "passed",
-      "durationMs": 1,
+      "durationMs": 0,
       "evidence": "Non-HTTP provider URL is rejected"
     },
     {
       "id": "TOOLS-01",
       "status": "passed",
-      "durationMs": 0,
+      "durationMs": 1,
       "evidence": "Empty edit search is rejected in bounded time"
     },
     {
@@ -45,13 +45,13 @@
     {
       "id": "TOOLS-03",
       "status": "passed",
-      "durationMs": 1,
+      "durationMs": 0,
       "evidence": "Protected secret reads are rejected"
     },
     {
       "id": "TOOLS-04",
       "status": "passed",
-      "durationMs": 9,
+      "durationMs": 10,
       "evidence": "Symlink recursion is skipped"
     },
     {
@@ -93,7 +93,7 @@
     {
       "id": "APPROVAL-03",
       "status": "passed",
-      "durationMs": 0,
+      "durationMs": 1,
       "evidence": "Binary proposal fails closed"
     },
     {
@@ -111,7 +111,7 @@
     {
       "id": "SAFETY-01",
       "status": "passed",
-      "durationMs": 1,
+      "durationMs": 0,
       "evidence": "Canonical destructive command produces warning"
     },
     {
@@ -123,7 +123,7 @@
     {
       "id": "SAFETY-02",
       "status": "passed",
-      "durationMs": 17,
+      "durationMs": 18,
       "evidence": "Sandbox failure never falls back to host execution"
     }
   ]

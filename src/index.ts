@@ -17,6 +17,7 @@ import { createToolPolicy, previewUntrackedFiles, type ExecutionProfile } from '
 import { resolveProviderProfile, providerDisclosure } from './provider.js';
 import { buildApprovalPreview } from './preview.js';
 import { createCheckpoint, restoreCheckpoint, listCheckpoints } from './checkpoint.js';
+import { TuiSession } from './tui.js';
 
 type CliOptions = {
   command: 'interactive' | 'exec';
@@ -27,6 +28,7 @@ type CliOptions = {
   profileExplicit: boolean;
   allowNetwork: boolean;
   allowChanges: boolean;
+  tui: boolean;
   workspace: string;
 };
 
@@ -45,6 +47,7 @@ function parseCli(argv: string[]): CliOptions {
     profileExplicit: false,
     allowNetwork: false,
     allowChanges: false,
+    tui: false,
     workspace: process.cwd()
   };
   const input = options.command === 'exec' ? argv.slice(1) : argv;
@@ -55,6 +58,7 @@ function parseCli(argv: string[]): CliOptions {
     else if (arg === '--version' || arg === '-v') options.version = true;
     else if (arg === '--allow-network') options.allowNetwork = true;
     else if (arg === '--allow-changes') options.allowChanges = true;
+    else if (arg === '--tui') options.tui = true;
     else if (arg === '--profile') {
       const profile = input[++i];
       if (profile !== 'sandbox' && profile !== 'unsafe-host') throw new Error('--profile must be sandbox or unsafe-host');
@@ -86,7 +90,8 @@ Options:
   --profile sandbox          Bubblewrap boundary; fails closed if unavailable (default)
   --profile unsafe-host      Explicit expert opt-in to unrestricted host commands
   --allow-network            Allow command network inside the sandbox
-  --allow-changes            Permit destructive tools in non-interactive exec mode`;
+  --allow-changes            Permit destructive tools in non-interactive exec mode
+  --tui                      Full-screen TUI layout (or set HARDREST_TUI=1)`;
 
 let cli: CliOptions;
 try {
@@ -290,7 +295,17 @@ function promptText(): string {
 let render: RenderSession | null = null;
 let streaming = false;
 let controller: AbortController | null = null;
-let rl: readline.Interface;
+let rl: readline.Interface | undefined;
+let tui: TuiSession | null = null;
+const tuiMode = () => cli.command === 'interactive' && (cli.tui || process.env.HARDREST_TUI === '1') && !!process.stdout.isTTY;
+function prompt(): void {
+  if (tui) tui.draw();
+  else rl?.prompt();
+}
+function shutdown(code: number): never {
+  tui?.stop();
+  process.exit(code);
+}
 
 const agent = new HardrestAgent({
   apiKey: config.apiKey,
@@ -312,18 +327,30 @@ const agent = new HardrestAgent({
   onThinking: (text) => {
     if (cli.command === 'exec') {
       if (showThinking) process.stderr.write(text);
+    } else if (tui) {
+      if (showThinking) tui.stream(theme.dim(text));
     } else if (showThinking) render?.thinking(text);
   },
-  onContent: (text) => cli.command === 'exec' ? process.stdout.write(text) : render?.content(text),
-  onToolStart: (name, args) => cli.command === 'exec'
-    ? process.stderr.write(`\n[tool] ${name} ${summarizeArgs(name, args)}\n`)
-    : render?.toolStart(name, args),
-  onToolEnd: (name, result) => cli.command === 'exec'
-    ? process.stderr.write(`[tool-result] ${name}: ${result.slice(0, 300).replace(/\n/g, ' ')}\n`)
-    : render?.toolEnd(name, result),
-  onNotice: (message) => cli.command === 'exec'
-    ? process.stderr.write(`[notice] ${message}\n`)
-    : render?.notice(message),
+  onContent: (text) => {
+    if (cli.command === 'exec') process.stdout.write(text);
+    else if (tui) tui.stream(text);
+    else render?.content(text);
+  },
+  onToolStart: (name, args) => {
+    if (cli.command === 'exec') process.stderr.write(`\n[tool] ${name} ${summarizeArgs(name, args)}\n`);
+    else if (tui) tui.append(theme.tool(`[tool] ${name} ${summarizeArgs(name, args)}`));
+    else render?.toolStart(name, args);
+  },
+  onToolEnd: (name, result) => {
+    if (cli.command === 'exec') process.stderr.write(`[tool-result] ${name}: ${result.slice(0, 300).replace(/\n/g, ' ')}\n`);
+    else if (tui) tui.append(theme.dim(`[tool-result] ${name}: ${result.slice(0, 300).replace(/\n/g, ' ')}`));
+    else render?.toolEnd(name, result);
+  },
+  onNotice: (message) => {
+    if (cli.command === 'exec') process.stderr.write(`[notice] ${message}\n`);
+    else if (tui) tui.append(theme.warn(`[notice] ${message}`));
+    else render?.notice(message);
+  },
   onConfirm: async (name, args) => {
     const catastrophic = isCatastrophic(name, args, extraDenylist);
 
@@ -372,12 +399,21 @@ const agent = new HardrestAgent({
     // readline interface on the same stdin causes the "y" to be consumed by the nested
     // interface AND re-emitted to the main rl's 'line' handler when it resumes,
     // producing the "yy" double-input and re-running the same agent turn.
+    if (tui) {
+      const choice = await tui.confirm();
+      if (choice === 'a') {
+        bypass = true;
+        console.log(theme.dim('Bypass mode on for this session. Catastrophic commands still confirm.'));
+        return true;
+      }
+      return choice === 'y';
+    }
     return new Promise<boolean>((resolve) => {
-      rl.question(theme.warn.bold('Allow this action? [y]es / [n]o / [a]lways this session: '), (answer) => {
+      rl!.question(theme.warn.bold('Allow this action? [y]es / [n]o / [a]lways this session: '), (answer) => {
         const choice = answer.trim().toLowerCase();
         if (choice === 'a' || choice === 'always') {
           bypass = true;
-          rl.setPrompt(promptText());
+          rl?.setPrompt(promptText());
           console.log(theme.dim('Bypass mode on for this session. Catastrophic commands still confirm.'));
           resolve(true);
           return;
@@ -467,19 +503,66 @@ if (cli.command === 'exec') {
   }
 }
 
-printBanner();
-
-rl = readline.createInterface({
-  input: process.stdin,
-  output: process.stdout,
-  prompt: promptText(),
-  completer: (line: string) => {
-    const hits = line.startsWith('/') ? filterCommands(line) : [];
-    return [hits.length ? hits : [...COMMANDS], line];
-  }
-});
-
-rl.prompt();
+if (tuiMode()) {
+  const realLog = console.log.bind(console);
+  const realError = console.error.bind(console);
+  tui = new TuiSession({
+    header: () =>
+      theme.accent.bold(' hardrest ') +
+      theme.dim(`· ${agent.getModel()} · ${agent.getProviderProfile().label} · ${toolPolicy.workspaceRoot}`),
+    status: () => {
+      const usage = agent.getUsage();
+      const mcp = agent.mcpStatus();
+      return theme.dim(
+        ` ${bypass ? 'bypass' : 'ask'} · ${agent.getPosture()} · ${usage.totalTokens} tokens` +
+        ` · mcp ${mcp.tools.length} tools · ${cli.profile}`
+      );
+    },
+    prompt: () => promptText(),
+    hint: (input) => {
+      if (input.startsWith('/')) {
+        const hits = filterCommands(input.split(' ')[0]);
+        return theme.dim(hits.length ? hits.join('  ') : 'no command matches');
+      }
+      return theme.dim('Enter send · PgUp/PgDn scroll · Ctrl+L clear · Ctrl+C cancel · /help commands');
+    },
+    onSubmit: (line) => {
+      lineQueue = lineQueue.then(() => handleLine(line)).catch((err: any) => {
+        console.error(theme.danger('Unexpected error: ' + err.message));
+      });
+      return lineQueue;
+    },
+    onCancel: () => {
+      if (streaming && controller) {
+        controller.abort();
+        tui?.append(theme.warn('Cancelled.'));
+      } else {
+        autoSaveOnExit();
+        shutdown(0);
+      }
+    }
+  });
+  console.log = (...args: any[]) => tui?.append(args.map(String).join(' '));
+  console.error = (...args: any[]) => tui?.append(args.map(String).join(' '));
+  process.on('exit', () => {
+    console.log = realLog;
+    console.error = realError;
+  });
+  tui.start();
+  tui.append(theme.dim('hardrest TUI. Type /help for commands. /doctor checks the setup.'));
+} else {
+  printBanner();
+  rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout,
+    prompt: promptText(),
+    completer: (line: string) => {
+      const hits = line.startsWith('/') ? filterCommands(line) : [];
+      return [hits.length ? hits : [...COMMANDS], line];
+    }
+  });
+  prompt();
+}
 
 // Silently saves the current conversation when the session ends so work is
 /**
@@ -537,7 +620,7 @@ async function handleLine(line: string): Promise<void> {
   const input = line.trim();
 
   if (!input) {
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -545,21 +628,22 @@ async function handleLine(line: string): Promise<void> {
 
   if (lower === 'exit' || lower === 'quit' || lower === '/exit' || lower === '/quit') {
     autoSaveOnExit();
-    console.log(theme.accent('\nGoodbye!'));
-    process.exit(0);
+    if (!tui) console.log(theme.accent('\nGoodbye!'));
+    shutdown(0);
   }
 
   if (lower === 'clear') {
     agent.clearHistory();
-    console.clear();
+    if (tui) tui.clear();
+    else console.clear();
     console.log(theme.accent('Conversation history cleared.\n'));
-    rl.prompt();
+    prompt();
     return;
   }
 
   if (lower === '/help') {
     console.log('\n' + HELP_TEXT + '\n');
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -567,8 +651,8 @@ async function handleLine(line: string): Promise<void> {
     bypass = !bypass;
     console.log('\nPermission mode → ' + modeLabel() +
       (bypass ? theme.dim('  (catastrophic commands still confirmed)') : '') + '\n');
-    rl.setPrompt(promptText());
-    rl.prompt();
+    rl?.setPrompt(promptText());
+    prompt();
     return;
   }
 
@@ -576,20 +660,20 @@ async function handleLine(line: string): Promise<void> {
     const next = agent.getPosture() === 'raw' ? 'coding' : 'raw';
     agent.setPosture(next);
     console.log('\nPosture → ' + postureLabel() + '\n');
-    rl.prompt();
+    prompt();
     return;
   }
 
   if (lower === '/thinking') {
     showThinking = !showThinking;
     console.log('\nThinking → ' + thinkingLabel() + '\n');
-    rl.prompt();
+    prompt();
     return;
   }
 
   if (lower === '/usage') {
     printUsage();
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -600,7 +684,7 @@ async function handleLine(line: string): Promise<void> {
     } else {
       console.log('\n' + formatChangelog(raw) + '\n');
     }
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -617,7 +701,7 @@ async function handleLine(line: string): Promise<void> {
       }
       console.log('');
     }
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -626,13 +710,13 @@ async function handleLine(line: string): Promise<void> {
     console.log(deleteSession(name)
       ? theme.accent(`\nDeleted session ${name}. Filesystem deletion cannot guarantee physical-media erasure.\n`)
       : theme.dim(`\nNo saved session named ${name}.\n`));
-    rl.prompt();
+    prompt();
     return;
   }
 
   if (lower === '/diff') {
     console.log('\n' + workspaceDiff() + '\n');
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -644,14 +728,14 @@ async function handleLine(line: string): Promise<void> {
     } catch (err: any) {
       console.error(theme.danger(`\nCheckpoint failed: ${err.message}\n`));
     }
-    rl.prompt();
+    prompt();
     return;
   }
 
   if (lower === '/checkpoints') {
     const checkpoints = listCheckpoints();
     console.log(checkpoints.length ? '\n' + checkpoints.join('\n') + '\n' : theme.dim('\nNo checkpoints found.\n'));
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -664,7 +748,7 @@ async function handleLine(line: string): Promise<void> {
     } catch (err: any) {
       console.error(theme.danger(`\nRestore failed: ${err.message}\n`));
     }
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -677,7 +761,7 @@ async function handleLine(line: string): Promise<void> {
       summary: agent.getSummary()
     });
     console.log(theme.accent('\nSaved session to ' + savedPath + '\n'));
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -694,7 +778,7 @@ async function handleLine(line: string): Promise<void> {
     } catch (err: any) {
       console.error(theme.danger('\n' + err.message + '\n'));
     }
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -714,7 +798,7 @@ async function handleLine(line: string): Promise<void> {
       }
       console.log(theme.dim('MCP tools connect on the first turn and always ask before they run.\n'));
     }
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -722,7 +806,7 @@ async function handleLine(line: string): Promise<void> {
     const prefix = input.slice('/commands'.length).trim() || '/';
     const hits = filterCommands(prefix.startsWith('/') ? prefix : '/' + prefix);
     console.log('\n' + (hits.length ? hits.join('  ') : 'No command matches ' + prefix) + '\n');
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -734,7 +818,7 @@ async function handleLine(line: string): Promise<void> {
       agent.setModel(next);
       console.log(theme.accent(`\nModel → ${agent.getModel()}\n`));
     }
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -745,7 +829,7 @@ async function handleLine(line: string): Promise<void> {
       process.stdout.write(osc52(lastAnswer));
       console.log(theme.dim(`\nCopied last answer (${lastAnswer.length} chars) via OSC 52. If your terminal blocks OSC 52, select the text manually.\n`));
     }
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -768,7 +852,7 @@ async function handleLine(line: string): Promise<void> {
       : 'no servers configured'));
     console.log(theme.dim('mode      ') + modeLabel());
     console.log('');
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -788,7 +872,7 @@ async function handleLine(line: string): Promise<void> {
         console.error(theme.danger('\n' + err.message + '\n'));
       }
     }
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -806,7 +890,7 @@ async function handleLine(line: string): Promise<void> {
     } catch (err: any) {
       console.error(theme.danger(`\nExport failed: ${err.message}\n`));
     }
-    rl.prompt();
+    prompt();
     return;
   }
 
@@ -819,14 +903,14 @@ async function handleLine(line: string): Promise<void> {
     }
   }
 
-  render = new RenderSession();
+  render = tui ? null : new RenderSession();
   controller = new AbortController();
   streaming = true;
 
   const turnStartedAt = Date.now();
   try {
     lastAnswer = await agent.chat(input, controller.signal);
-    render.finish();
+    render?.finish();
     const usage = agent.getUsage();
     console.log(theme.dim(statusLine({
       model: agent.getModel(),
@@ -837,24 +921,25 @@ async function handleLine(line: string): Promise<void> {
     })));
     if (config.showUsagePerTurn) printUsage();
   } catch (err: any) {
-    render.error(err.message);
+    if (render) render.error(err.message);
+    else tui?.append(theme.danger('Error: ' + err.message));
   } finally {
     streaming = false;
     controller = null;
     render = null;
   }
 
-  rl.prompt();
+  prompt();
 }
 
-rl.on('line', (line) => {
+rl?.on('line', (line) => {
   lineQueue = lineQueue.then(() => handleLine(line)).catch((err: any) => {
     console.error(theme.danger('\nUnexpected error: ' + err.message + '\n'));
-    rl.prompt();
+    prompt();
   });
 });
 
-rl.on('SIGINT', () => {
+rl?.on('SIGINT', () => {
   if (streaming && controller) {
     controller.abort();
     render?.cancelled();
@@ -867,7 +952,7 @@ rl.on('SIGINT', () => {
   process.exit(0);
 });
 
-rl.on('close', () => {
+rl?.on('close', () => {
   // stdin can hit EOF (e.g. piped/scripted input finishing, or the terminal
   // closing) while a turn is still queued or streaming. Chain onto the same
   // queue as 'line' so we exit only after any in-flight work finishes, instead
