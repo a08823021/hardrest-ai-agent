@@ -1,5 +1,10 @@
 import chalk from 'chalk';
 
+// NO_COLOR / HARDREST_PLAIN: plain text mode for screen readers and logs.
+if (process.env.NO_COLOR !== undefined || process.env.HARDREST_PLAIN === '1') {
+  chalk.level = 0;
+}
+
 // ── Theme ──────────────────────────────────────────────────────────────────
 // One place to retune every color in the UI. Each field is a chalk instance,
 // so callers can chain (`theme.tool.bold(...)`). Swap a hex here and it changes
@@ -74,4 +79,49 @@ export function summarizeArgs(name: string, args: any): string {
   if (name === 'grep_search') return `/${args.pattern}/ in ${args.path ?? '.'}`;
   if (args.path) return args.path;
   return '';
+}
+
+// ── hardrest UI helpers ────────────────────────────────────────────────────
+
+export const COMMANDS = [
+  '/mode', '/posture', '/thinking', '/model', '/copy', '/doctor',
+  '/save', '/load', '/resume', '/sessions', '/delete-session', '/export',
+  '/diff', '/checkpoint', '/checkpoints', '/undo', '/usage',
+  '/updates', '/latest', '/commands', '/help', '/exit', '/quit'
+] as const;
+
+export function filterCommands(prefix: string): string[] {
+  const needle = prefix.toLowerCase();
+  return COMMANDS.filter((command) => command.startsWith(needle));
+}
+
+export interface StatusLineInput {
+  model: string;
+  provider: string;
+  totalTokens: number;
+  durationMs?: number;
+  bypass: boolean;
+}
+
+export function statusLine(input: StatusLineInput): string {
+  const parts = [
+    input.model,
+    input.provider,
+    `${input.totalTokens} tokens`,
+    input.bypass ? 'bypass' : 'ask'
+  ];
+  if (input.durationMs !== undefined) {
+    parts.push(`${(input.durationMs / 1000).toFixed(1)}s`);
+  }
+  return parts.join(' · ');
+}
+
+// OSC 52 clipboard write. Terminals that support it copy the text;
+// others ignore the sequence, so callers also print a fallback note.
+export function osc52(text: string): string {
+  return `\x1b]52;c;${Buffer.from(text, 'utf-8').toString('base64')}\x07`;
+}
+
+export function plainMode(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.NO_COLOR !== undefined || env.HARDREST_PLAIN === '1';
 }

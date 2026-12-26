@@ -115,8 +115,8 @@ export async function runDeliberateCli(
 }
 
 export async function main(): Promise<number> {
-  dotenv.config();
-  dotenv.config({ path: path.join(os.homedir(), '.opend', '.env') });
+  dotenv.config({ quiet: true });
+  dotenv.config({ path: path.join(os.homedir(), '.opend', '.env'), quiet: true });
   return runDeliberateCli();
 }
 

@@ -102,3 +102,30 @@ describe('summarizeArgs', () => {
     expect(summarizeArgs('unknown_tool', {})).toBe('');
   });
 });
+
+import { COMMANDS, filterCommands, osc52, statusLine } from './render.js';
+
+describe('hardrest UI helpers', () => {
+  it('filters commands by prefix', () => {
+    expect(filterCommands('/mo')).toEqual(['/mode', '/model']);
+    expect(filterCommands('/')).toHaveLength(COMMANDS.length);
+  });
+
+  it('builds a status line', () => {
+    const line = statusLine({
+      model: 'gpt-6-luna',
+      provider: 'GripHub Router',
+      totalTokens: 1234,
+      durationMs: 2400,
+      bypass: false
+    });
+    expect(line).toContain('gpt-6-luna');
+    expect(line).toContain('1234 tokens');
+    expect(line).toContain('2.4s');
+    expect(line).toContain('ask');
+  });
+
+  it('encodes OSC 52 clipboard text', () => {
+    expect(osc52('halo')).toBe('\x1b]52;c;aGFsbw==\x07');
+  });
+});

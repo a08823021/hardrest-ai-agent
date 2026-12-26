@@ -11,7 +11,7 @@ import { HardrestAgent } from './agent.js';
 import { loadConfig } from './config.js';
 import { saveSession, loadSession, listSessions, deleteSession, pruneSessions } from './session.js';
 import { compileExtraDenylist, isCatastrophic } from './denylist.js';
-import { pink, theme, styleThinkingLine, summarizeArgs } from './render.js';
+import { COMMANDS, filterCommands, osc52, pink, statusLine, theme, styleThinkingLine, summarizeArgs } from './render.js';
 import { formatChangelog, loadChangelog } from './updates.js';
 import { createToolPolicy, previewUntrackedFiles, type ExecutionProfile } from './tools.js';
 import { resolveProviderProfile, providerDisclosure } from './provider.js';
@@ -73,11 +73,11 @@ function parseCli(argv: string[]): CliOptions {
 }
 
 const packageJson = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf-8'));
-const CLI_HELP = `opend ${packageJson.version}
+const CLI_HELP = `hardrest ${packageJson.version}
 
 Usage:
-  opend [options]
-  opend exec [options] <prompt>
+  hardrest [options]
+  hardrest exec [options] <prompt>
 
 Options:
   -h, --help                 Show help without provider credentials
@@ -92,23 +92,24 @@ let cli: CliOptions;
 try {
   cli = parseCli(process.argv.slice(2));
 } catch (error: any) {
-  console.error(`opend: ${error.message}\nRun opend --help for usage.`);
+  console.error(`hardrest: ${error.message}\nRun hardrest --help for usage.`);
   process.exit(2);
 }
 if (cli.help) { console.log(CLI_HELP); process.exit(0); }
 if (cli.version) { console.log(packageJson.version); process.exit(0); }
 if (cli.command === 'exec' && !cli.prompt) {
-  console.error('opend exec requires a prompt.');
+  console.error('hardrest exec requires a prompt.');
   process.exit(2);
 }
 try {
   if (!fs.statSync(cli.workspace).isDirectory()) throw new Error('workspace is not a directory');
 } catch {
-  console.error(`opend: workspace does not exist or is not a directory: ${cli.workspace}`);
+  console.error(`hardrest: workspace does not exist or is not a directory: ${cli.workspace}`);
   process.exit(2);
 }
 
-const HOME_ENV_PATH = path.join(os.homedir(), '.opend', '.env');
+const HOME_ENV_PATH = path.join(os.homedir(), '.hardrest', '.env');
+const OPEND_HOME_ENV_PATH = path.join(os.homedir(), '.opend', '.env');
 // Legacy home file from when the tool was "venice-agent"; still read as a fallback.
 const LEGACY_HOME_ENV_PATH = path.join(os.homedir(), '.venice-agent', '.env');
 
@@ -117,9 +118,10 @@ const LEGACY_HOME_ENV_PATH = path.join(os.homedir(), '.venice-agent', '.env');
 // dotenv never overrides an already-set var, load order is precedence order:
 // exported env > ./.env > ~/.opend/.env > ~/.venice-agent/.env (legacy) >
 // apiKey in ~/.opendrc.json (resolved in loadConfig).
-dotenv.config();
-dotenv.config({ path: HOME_ENV_PATH });
-dotenv.config({ path: LEGACY_HOME_ENV_PATH });
+dotenv.config({ quiet: true });
+dotenv.config({ path: HOME_ENV_PATH, quiet: true });
+dotenv.config({ path: OPEND_HOME_ENV_PATH, quiet: true });
+dotenv.config({ path: LEGACY_HOME_ENV_PATH, quiet: true });
 
 const config = loadConfig();
 const provider = resolveProviderProfile(
@@ -129,15 +131,11 @@ const provider = resolveProviderProfile(
 );
 
 if (provider.requiresApiKey && !config.apiKey) {
-  console.error(theme.danger(`\nNo API key found for ${provider.label}.`) + theme.dim(' Set it up once (works from any directory):'));
-  console.error(theme.accent(`  mkdir -p ~/.opend && echo "VENICE_API_KEY=your_key" >> "${HOME_ENV_PATH}"`));
-  console.error(
-    theme.dim('Or export VENICE_API_KEY in your shell, or add ') +
-    theme.accent('"apiKey"') +
-    theme.dim(' to ~/.opendrc.json.')
-  );
-  if (provider.kind === 'venice') console.error(theme.dim('Get a key at ') + chalk.underline('https://venice.ai') + '\n');
-  else console.error(theme.dim('Set VENICE_API_KEY to the credential required by this remote endpoint.\n'));
+  console.error(theme.danger(`\nNo API key found for ${provider.label}.` ) + theme.dim(' Set it up once (works from any directory):'));
+  console.error(theme.accent('  mkdir -p ~/.hardrest && echo "HARDREST_API_KEY=your-key" > ~/.hardrest/.env'));
+  console.error(theme.dim('Or export HARDREST_API_KEY in your shell, or add "apiKey" to ~/.hardrestrc.json.'));
+  if (provider.kind === 'griphub') console.error(theme.dim('Get a key at ') + chalk.underline('https://griphubrouter.web.id') + '\n');
+  else if (provider.kind === 'venice') console.error(theme.dim('Get a key at ') + chalk.underline('https://venice.ai') + '\n');
   process.exit(1);
 }
 
@@ -352,9 +350,9 @@ const agent = new HardrestAgent({
     if (bypass && !catastrophic && previewSafe) return true;
 
     if (catastrophic) {
-      console.log('\n' + theme.danger.bold('☠️  CATASTROPHIC COMMAND — confirming even in bypass mode:'));
+      console.log('\n' + theme.danger.bold('CATASTROPHIC COMMAND — confirming even in bypass mode:'));
     } else {
-      console.log('\n' + theme.danger.bold('⚠️  SECURITY WARNING:'));
+      console.log('\n' + theme.danger.bold('SECURITY WARNING:'));
     }
     if (name === 'run_command') {
       console.log('The agent wants to run the following shell command:');
@@ -374,8 +372,16 @@ const agent = new HardrestAgent({
     // interface AND re-emitted to the main rl's 'line' handler when it resumes,
     // producing the "yy" double-input and re-running the same agent turn.
     return new Promise<boolean>((resolve) => {
-      rl.question(theme.warn.bold('Do you want to allow this action? (y/N): '), (answer) => {
-        resolve(answer.trim().toLowerCase() === 'y' || answer.trim().toLowerCase() === 'yes');
+      rl.question(theme.warn.bold('Allow this action? [y]es / [n]o / [a]lways this session: '), (answer) => {
+        const choice = answer.trim().toLowerCase();
+        if (choice === 'a' || choice === 'always') {
+          bypass = true;
+          rl.setPrompt(promptText());
+          console.log(theme.dim('Bypass mode on for this session. Catastrophic commands still confirm.'));
+          resolve(true);
+          return;
+        }
+        resolve(choice === 'y' || choice === 'yes');
       });
     });
   }
@@ -393,6 +399,12 @@ const HELP_TEXT = [
   theme.accent('/checkpoint') + theme.dim(' — snapshot the workspace before a task'),
   theme.accent('/checkpoints') + theme.dim(' — list recovery snapshots'),
   theme.accent('/undo <id>') + theme.dim(' — explicitly restore a checkpoint'),
+  theme.accent('/model [id]') + theme.dim(' — show or switch the model for this session'),
+  theme.accent('/copy') + theme.dim(' — copy the last answer (OSC 52)'),
+  theme.accent('/doctor') + theme.dim(' — check provider, workspace, sandbox, and config'),
+  theme.accent('/resume') + theme.dim(' — load the most recent saved session'),
+  theme.accent('/export [name]') + theme.dim(' — export the conversation to a markdown file'),
+  theme.accent('/commands [prefix]') + theme.dim(' — list commands, optionally filtered'),
   theme.accent('/usage') + theme.dim(' — show token usage (and cost, if pricing is configured)'),
   theme.accent('/updates') + theme.dim(' — list changes & fixes by date') + theme.dim(' (alias: ') + theme.accent('/latest') + theme.dim(')'),
   theme.accent('/help') + theme.dim(' — show this list'),
@@ -426,7 +438,7 @@ function printBanner() {
   const line = (s = '') => console.log(s ? bar + ' ' + s : bar);
   const key = (k: string) => theme.dim(k.padEnd(10));
   console.log('');
-  line(theme.accent.bold('opend') + theme.dim(' · uncensored cli coding agent'));
+  line(theme.accent.bold('hardrest') + theme.dim(' · cli coding agent on GripHub Router'));
   line();
   line(key('model') + theme.ok(agent.getModel()));
   line(key('provider') + theme.dim(providerDisclosure(agent.getProviderProfile())));
@@ -438,7 +450,7 @@ function printBanner() {
   line(key('posture') + postureLabel());
   line(key('thinking') + thinkingLabel());
   line();
-  line(theme.dim('/help for commands'));
+  line(theme.dim('/help for commands · /commands for the palette · /copy copies the last answer'));
   if (cli.profile === 'unsafe-host') line(theme.danger.bold('WARNING: unsafe-host can affect the full machine and network.'));
   console.log('');
 }
@@ -448,7 +460,7 @@ if (cli.command === 'exec') {
     await agent.chat(cli.prompt!);
     process.exit(0);
   } catch (error: any) {
-    console.error(`\nopend exec failed: ${error.message}`);
+    console.error(`\nhardrest exec failed: ${error.message}`);
     process.exit(1);
   }
 }
@@ -458,7 +470,11 @@ printBanner();
 rl = readline.createInterface({
   input: process.stdin,
   output: process.stdout,
-  prompt: promptText()
+  prompt: promptText(),
+  completer: (line: string) => {
+    const hits = line.startsWith('/') ? filterCommands(line) : [];
+    return [hits.length ? hits : [...COMMANDS], line];
+  }
 });
 
 rl.prompt();
@@ -508,6 +524,7 @@ function printUsage() {
 // immediately regardless of this queue.
 let lineQueue: Promise<void> = Promise.resolve();
 let automaticCheckpoint: string | null = null;
+let lastAnswer = '';
 
 /**
  * Processes an interactive CLI input line as a command or agent prompt.
@@ -679,6 +696,94 @@ async function handleLine(line: string): Promise<void> {
     return;
   }
 
+  if (lower === '/commands' || lower.startsWith('/commands ')) {
+    const prefix = input.slice('/commands'.length).trim() || '/';
+    const hits = filterCommands(prefix.startsWith('/') ? prefix : '/' + prefix);
+    console.log('\n' + (hits.length ? hits.join('  ') : 'No command matches ' + prefix) + '\n');
+    rl.prompt();
+    return;
+  }
+
+  if (lower === '/model' || lower.startsWith('/model ')) {
+    const next = input.slice('/model'.length).trim();
+    if (!next) {
+      console.log(theme.dim(`\nModel: ${agent.getModel()} · provider: ${agent.getProviderProfile().label}\n`));
+    } else {
+      agent.setModel(next);
+      console.log(theme.accent(`\nModel → ${agent.getModel()}\n`));
+    }
+    rl.prompt();
+    return;
+  }
+
+  if (lower === '/copy') {
+    if (!lastAnswer) {
+      console.log(theme.dim('\nNo answer to copy yet.\n'));
+    } else {
+      process.stdout.write(osc52(lastAnswer));
+      console.log(theme.dim(`\nCopied last answer (${lastAnswer.length} chars) via OSC 52. If your terminal blocks OSC 52, select the text manually.\n`));
+    }
+    rl.prompt();
+    return;
+  }
+
+  if (lower === '/doctor') {
+    const profile = agent.getProviderProfile();
+    const bwrap = spawnSync('bwrap', ['--version'], { encoding: 'utf-8' });
+    console.log('');
+    console.log(theme.dim('provider  ') + profile.label + theme.dim(` (${profile.kind})`));
+    console.log(theme.dim('endpoint  ') + profile.baseUrl);
+    console.log(theme.dim('model     ') + agent.getModel());
+    console.log(theme.dim('api key   ') + (config.apiKey ? theme.ok('set') : theme.danger('missing')));
+    console.log(theme.dim('workspace ') + toolPolicy.workspaceRoot);
+    console.log(theme.dim('sandbox   ') + (cli.profile === 'unsafe-host'
+      ? theme.danger('unsafe-host')
+      : bwrap.status === 0 ? theme.ok('bubblewrap available') : theme.danger('bubblewrap missing — commands fail closed')));
+    console.log(theme.dim('network   ') + (cli.allowNetwork ? 'allowed in sandbox' : 'blocked in sandbox'));
+    console.log(theme.dim('mode      ') + modeLabel());
+    console.log('');
+    rl.prompt();
+    return;
+  }
+
+  if (lower === '/resume') {
+    const sessions = listSessions();
+    if (sessions.length === 0) {
+      console.log(theme.dim('\nNo saved sessions yet.\n'));
+    } else {
+      const latest = sessions[0];
+      try {
+        const data = loadSession(latest.name);
+        agent.setHistory(data.messages);
+        agent.setSummary(typeof data.summary === 'string' ? data.summary : '');
+        if (data.posture === 'coding' || data.posture === 'raw') agent.setPosture(data.posture);
+        console.log(theme.accent(`\nResumed session "${latest.name}" (${data.messages.length} messages).\n`));
+      } catch (err: any) {
+        console.error(theme.danger('\n' + err.message + '\n'));
+      }
+    }
+    rl.prompt();
+    return;
+  }
+
+  if (lower === '/export' || lower.startsWith('/export ')) {
+    const name = (input.slice('/export'.length).trim() || 'hardrest-export').replace(/[^a-zA-Z0-9._-]/g, '-');
+    const file = path.join(toolPolicy.workspaceRoot, name.endsWith('.md') ? name : name + '.md');
+    const lines = [`# hardrest session export`, '', `Model: ${agent.getModel()}`, ''];
+    for (const message of agent.getHistory()) {
+      if (message.role === 'system') continue;
+      lines.push(`## ${message.role}`, '', String(message.content ?? ''), '');
+    }
+    try {
+      fs.writeFileSync(file, lines.join('\n'), 'utf-8');
+      console.log(theme.accent(`\nExported to ${file}\n`));
+    } catch (err: any) {
+      console.error(theme.danger(`\nExport failed: ${err.message}\n`));
+    }
+    rl.prompt();
+    return;
+  }
+
   if (!automaticCheckpoint) {
     try {
       automaticCheckpoint = createCheckpoint(toolPolicy.workspaceRoot);
@@ -692,9 +797,18 @@ async function handleLine(line: string): Promise<void> {
   controller = new AbortController();
   streaming = true;
 
+  const turnStartedAt = Date.now();
   try {
-    await agent.chat(input, controller.signal);
+    lastAnswer = await agent.chat(input, controller.signal);
     render.finish();
+    const usage = agent.getUsage();
+    console.log(theme.dim(statusLine({
+      model: agent.getModel(),
+      provider: agent.getProviderProfile().label,
+      totalTokens: usage.totalTokens,
+      durationMs: Date.now() - turnStartedAt,
+      bypass
+    })));
     if (config.showUsagePerTurn) printUsage();
   } catch (err: any) {
     render.error(err.message);
