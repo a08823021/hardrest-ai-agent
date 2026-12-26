@@ -253,7 +253,7 @@ describe('sandbox backends', () => {
     const policy = makePolicy({ workspaceRoot: process.cwd() });
     const profile = buildSeatbeltProfile(policy);
     expect(profile).toContain('(deny default)');
-    expect(profile).toContain(policy.workspaceRoot);
+    expect(profile).toContain(policy.workspaceRoot.replace(/\\/g, '\\\\'));
     expect(profile).not.toContain('(allow network*)');
     const net = buildSeatbeltProfile({ ...policy, allowNetwork: true });
     expect(net).toContain('(allow network*)');
