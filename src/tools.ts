@@ -438,6 +438,7 @@ function requireSeatbelt(): void {
 }
 
 let bubblewrapProbe: string | null | undefined;
+let bubblewrapProcMount = true;
 
 /**
  * Verifies that Bubblewrap is installed and usable for sandboxed execution.
@@ -457,7 +458,7 @@ function requireBubblewrap(): void {
   }
   const functional = spawnSync(
     'bwrap',
-    ['--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr', '/usr/bin/true'],
+    ['--unshare-all', '--die-with-parent', ...systemMountArgs(), '/usr/bin/true'],
     {
       encoding: 'utf-8',
       timeout: 2000
@@ -472,6 +473,21 @@ function requireBubblewrap(): void {
     throw new Error(bubblewrapProbe);
   }
   bubblewrapProbe = null;
+  // Some nested-sandbox hosts block proc mounts inside bwrap. Probe once;
+  // omitting /proc keeps the sandbox boundary and only hides process info.
+  const procProbe = spawnSync(
+    'bwrap',
+    [
+      '--unshare-all',
+      '--die-with-parent',
+      ...systemMountArgs(),
+      '--proc',
+      '/proc',
+      '/usr/bin/true'
+    ],
+    { encoding: 'utf-8', timeout: 2000 }
+  );
+  bubblewrapProcMount = !procProbe.error && procProbe.status === 0;
 }
 
 /**
@@ -609,8 +625,7 @@ function sandboxCommand(
     root,
     '--chdir',
     root,
-    '--proc',
-    '/proc',
+    ...(bubblewrapProcMount ? ['--proc', '/proc'] : []),
     '--dev',
     '/dev',
     '--tmpfs',
