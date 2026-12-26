@@ -181,9 +181,13 @@ describe('workspace tool policy', () => {
       timeoutMs: 2000
     });
     const result = await runCommand(`printf escaped > ${JSON.stringify(marker)}`, policy);
-    expect(result).toMatch(
-      /ERROR:.*(?:Bubblewrap|bwrap|unavailable on native Windows|Refusing host execution)/i
-    );
+    // Either the sandbox refuses to launch, or it runs isolated: in both
+    // cases the host marker must not appear. Host fallback would create it.
+    if (result.startsWith('ERROR:')) {
+      expect(result).toMatch(
+        /(?:Bubblewrap|bwrap|unavailable on native Windows|Refusing host execution)/i
+      );
+    }
     expect(fs.existsSync(marker)).toBe(false);
   });
 });
