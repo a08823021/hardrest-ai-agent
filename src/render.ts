@@ -87,7 +87,7 @@ export const COMMANDS = [
   '/mode', '/posture', '/thinking', '/model', '/copy', '/doctor',
   '/save', '/load', '/resume', '/sessions', '/delete-session', '/export',
   '/diff', '/checkpoint', '/checkpoints', '/undo', '/usage',
-  '/updates', '/latest', '/commands', '/help', '/exit', '/quit'
+  '/updates', '/latest', '/commands', '/mcp', '/help', '/exit', '/quit'
 ] as const;
 
 export function filterCommands(prefix: string): string[] {

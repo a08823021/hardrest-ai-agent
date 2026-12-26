@@ -2,6 +2,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import type { Posture } from './prompts.js';
+import { sanitizeMcpServers, type McpServerConfig } from './mcp.js';
 
 // USD per 1,000,000 tokens. Default 0/0 = unknown → the CLI shows token counts
 // but not a dollar cost until the user sets real pricing for their model.
@@ -45,6 +46,7 @@ export interface AppConfig {
   autoSave: boolean;
   veniceProfile: VeniceProfile; // opend = only our prompt; venice = prepend Venice's optimized prompt too
   veniceParams: VeniceParams;
+  mcpServers: Record<string, McpServerConfig>; // stdio MCP servers from config
 }
 
 const DEFAULTS: Omit<AppConfig, 'apiKey' | 'temperature'> = {
@@ -70,7 +72,8 @@ const DEFAULTS: Omit<AppConfig, 'apiKey' | 'temperature'> = {
     disableThinking: false,
     stripThinkingResponse: false,
     includeVeniceSystemPrompt: false
-  }
+  },
+  mcpServers: {}
 };
 
 function readJsonIfExists(p: string): Record<string, any> {
@@ -230,6 +233,7 @@ export function mergeConfig(
     'sessionRetentionDays'
   );
   merged.autoSave = sanitizeBool(fileCfg.autoSave, DEFAULTS.autoSave, 'autoSave');
+  merged.mcpServers = sanitizeMcpServers(fileCfg.mcpServers);
 
   return merged;
 }

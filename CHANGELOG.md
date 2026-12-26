@@ -12,6 +12,9 @@
 - Approval prompt gains an always-this-session choice
 - NO_COLOR / HARDREST_PLAIN plain mode, command completion, status line
 - Max tool rounds 50→24, command timeout 30s→60s
+- MCP client over stdio: mcpServers config, namespaced tools, confirm before run
+- spawn_subagent tool: read-only child agent, depth limit 1, 8 rounds max
+- New command: /mcp
 
 ## 2026-08-29
 - Prepare public npm distribution as `@sudotsu/opend-ai`, with guarded publishes, `npm install -g @sudotsu/opend-ai`, and `npx @sudotsu/opend-ai`

@@ -33,7 +33,13 @@ mkdir -p ~/.hardrest
 echo "HARDREST_API_KEY=your-key" > ~/.hardrest/.env
 ```
 
-Useful commands: `/doctor` checks provider and sandbox, `/commands` lists
+MCP servers (stdio) plug in through `mcpServers` in `~/.hardrestrc.json`.
+Their tools appear as `mcp__<server>__<tool>` and always ask before they run.
+The agent can also delegate read-only research to a child agent with the
+`spawn_subagent` tool. The child cannot write, edit, or run commands.
+
+Useful commands: `/doctor` checks provider and sandbox, `/mcp` lists MCP
+tools, `/commands` lists
 commands, `/copy` copies the last answer, `/resume` loads the last session,
 `/export` writes the conversation to markdown, `/diff` reviews changes.
 

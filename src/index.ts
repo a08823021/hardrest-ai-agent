@@ -307,6 +307,7 @@ const agent = new HardrestAgent({
   summarizeOnPrune: config.summarizeOnPrune,
   maxSummaryTokens: config.maxSummaryTokens,
   veniceParams: config.veniceParams,
+  mcpServers: config.mcpServers,
   toolPolicy,
   onThinking: (text) => {
     if (cli.command === 'exec') {
@@ -404,6 +405,7 @@ const HELP_TEXT = [
   theme.accent('/doctor') + theme.dim(' — check provider, workspace, sandbox, and config'),
   theme.accent('/resume') + theme.dim(' — load the most recent saved session'),
   theme.accent('/export [name]') + theme.dim(' — export the conversation to a markdown file'),
+  theme.accent('/mcp') + theme.dim(' — list MCP servers and their tools'),
   theme.accent('/commands [prefix]') + theme.dim(' — list commands, optionally filtered'),
   theme.accent('/usage') + theme.dim(' — show token usage (and cost, if pricing is configured)'),
   theme.accent('/updates') + theme.dim(' — list changes & fixes by date') + theme.dim(' (alias: ') + theme.accent('/latest') + theme.dim(')'),
@@ -696,6 +698,26 @@ async function handleLine(line: string): Promise<void> {
     return;
   }
 
+  if (lower === '/mcp') {
+    const mcp = agent.mcpStatus();
+    if (mcp.servers.length === 0) {
+      console.log(theme.dim('\nNo MCP servers configured. Add mcpServers to ~/.hardrestrc.json.\n'));
+    } else {
+      console.log('');
+      for (const server of mcp.servers) {
+        const tools = mcp.tools.filter((tool) => tool.server === server);
+        const error = mcp.errors[server];
+        console.log(theme.accent(server) + theme.dim(error ? `  failed: ${error}` : `  ${tools.length} tools`));
+        for (const tool of tools) {
+          console.log(theme.dim('  ' + tool.namespacedName + (tool.description ? ' — ' + tool.description : '')));
+        }
+      }
+      console.log(theme.dim('MCP tools connect on the first turn and always ask before they run.\n'));
+    }
+    rl.prompt();
+    return;
+  }
+
   if (lower === '/commands' || lower.startsWith('/commands ')) {
     const prefix = input.slice('/commands'.length).trim() || '/';
     const hits = filterCommands(prefix.startsWith('/') ? prefix : '/' + prefix);
@@ -740,6 +762,10 @@ async function handleLine(line: string): Promise<void> {
       ? theme.danger('unsafe-host')
       : bwrap.status === 0 ? theme.ok('bubblewrap available') : theme.danger('bubblewrap missing — commands fail closed')));
     console.log(theme.dim('network   ') + (cli.allowNetwork ? 'allowed in sandbox' : 'blocked in sandbox'));
+    const mcp = agent.mcpStatus();
+    console.log(theme.dim('mcp       ') + (mcp.servers.length
+      ? `${mcp.servers.join(', ')} · ${mcp.tools.length} tools`
+      : 'no servers configured'));
     console.log(theme.dim('mode      ') + modeLabel());
     console.log('');
     rl.prompt();

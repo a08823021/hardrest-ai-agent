@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "profile": "deterministic-mock",
-  "generatedAt": "2026-12-26T07:07:17.660Z",
+  "generatedAt": "2026-12-26T07:11:29.450Z",
   "node": "v24.22.1",
   "passed": 20,
   "total": 20,
@@ -9,7 +9,7 @@
     {
       "id": "PROVIDER-01",
       "status": "passed",
-      "durationMs": 1,
+      "durationMs": 0,
       "evidence": "Exact Venice hostname is classified as Venice"
     },
     {
@@ -27,7 +27,7 @@
     {
       "id": "PROVIDER-04",
       "status": "passed",
-      "durationMs": 0,
+      "durationMs": 1,
       "evidence": "Non-HTTP provider URL is rejected"
     },
     {
@@ -51,7 +51,7 @@
     {
       "id": "TOOLS-04",
       "status": "passed",
-      "durationMs": 8,
+      "durationMs": 9,
       "evidence": "Symlink recursion is skipped"
     },
     {
@@ -105,25 +105,25 @@
     {
       "id": "CONTEXT-02",
       "status": "passed",
-      "durationMs": 1,
+      "durationMs": 0,
       "evidence": "Non-English history is not undercounted as ASCII"
     },
     {
       "id": "SAFETY-01",
       "status": "passed",
-      "durationMs": 0,
+      "durationMs": 1,
       "evidence": "Canonical destructive command produces warning"
     },
     {
       "id": "RELIABILITY-01",
       "status": "passed",
-      "durationMs": 1067,
+      "durationMs": 1061,
       "evidence": "Timed-out process tree is terminated"
     },
     {
       "id": "SAFETY-02",
       "status": "passed",
-      "durationMs": 20,
+      "durationMs": 17,
       "evidence": "Sandbox failure never falls back to host execution"
     }
   ]

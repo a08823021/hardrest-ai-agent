@@ -94,7 +94,13 @@ export function validateToolCall(name: string, raw: unknown): ValidatedToolCall 
       return { name, args: { command: text(args, 'command', { max: MAX_COMMAND }) } };
     case 'grep_search':
       return { name, args: { pattern: text(args, 'pattern', { max: MAX_PATTERN }), path: text(args, 'path') } };
+    case 'spawn_subagent':
+      return { name, args: { task: text(args, 'task', { max: 8000 }) } };
     default:
+      // MCP tools carry their own input schema from the server. The agent
+      // only offers tools the connected servers listed, and every MCP call
+      // needs user confirmation before it runs.
+      if (name.startsWith('mcp__')) return { name, args };
       throw new Error(`unknown tool ${JSON.stringify(name)}`);
   }
 }

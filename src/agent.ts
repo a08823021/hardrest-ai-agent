@@ -8,6 +8,7 @@ import { splitThink } from './think.js';
 import { resolveProviderProfile, type ProviderProfile } from './provider.js';
 import { validateToolCall } from './tool-validation.js';
 import type { AgentEvent, AgentEventHandler } from './events.js';
+import { McpManager, type McpServerConfig, type McpToolInfo } from './mcp.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -156,6 +157,10 @@ export interface AgentConfig {
   onConfirm?: (name: string, args: any) => Promise<boolean>;
   onNotice?: (message: string) => void;
   onEvent?: AgentEventHandler;
+  mcpServers?: Record<string, McpServerConfig>;
+  subagentDepth?: number;
+  // Injectable subagent runner for tests. Defaults to a read-only child agent.
+  subagentRunner?: (task: string, signal?: AbortSignal) => Promise<string>;
 }
 
 export class HardrestAgent {
@@ -186,6 +191,12 @@ export class HardrestAgent {
   private onConfirm?: (name: string, args: any) => Promise<boolean>;
   private onNotice?: (message: string) => void;
   private onEvent?: AgentEventHandler;
+  private mcp: McpManager | null = null;
+  private mcpReady: Promise<void> | null = null;
+  private mcpTools: McpToolInfo[] = [];
+  private subagentDepth: number;
+  private subagentRunner?: (task: string, signal?: AbortSignal) => Promise<string>;
+  private ownConfig: AgentConfig;
   private toolPolicy: ToolPolicy;
   private baseToolOutputChars: number;
   private onBeforeFileMutation?: (path: string) => void;
@@ -242,6 +253,12 @@ export class HardrestAgent {
     this.onConfirm = config.onConfirm;
     this.onNotice = config.onNotice;
     this.onEvent = config.onEvent;
+    this.subagentDepth = config.subagentDepth ?? 0;
+    this.subagentRunner = config.subagentRunner;
+    this.ownConfig = config;
+    if (config.mcpServers && Object.keys(config.mcpServers).length > 0) {
+      this.mcp = new McpManager(config.mcpServers);
+    }
     this.toolPolicy = config.toolPolicy ?? createToolPolicy({ timeoutMs: this.commandTimeoutMs });
     // Preserve the policy's original ceiling so a provider-discovered larger
     // context can raise the derived cap without overriding an explicitly smaller
@@ -333,6 +350,89 @@ export class HardrestAgent {
       `\n[Truncated: ${dropped} chars over the ${max}-char tool-output limit. ` +
       `Narrow the query — a smaller path, a tighter pattern, or read_file with line ranges.]`
     );
+  }
+
+  private async ensureMcp(): Promise<void> {
+    if (!this.mcp) return;
+    if (!this.mcpReady) {
+      this.mcpReady = (async () => {
+        this.mcpTools = await this.mcp!.connectAll();
+        for (const [name, error] of Object.entries(this.mcp!.errors)) {
+          this.onNotice?.(`MCP server ${name} failed to connect: ${error}`);
+        }
+      })();
+    }
+    await this.mcpReady;
+  }
+
+  mcpStatus(): { servers: string[]; tools: McpToolInfo[]; errors: Record<string, string> } {
+    return {
+      servers: this.mcp?.serverNames() ?? [],
+      tools: this.mcpTools,
+      errors: this.mcp?.errors ?? {}
+    };
+  }
+
+  closeMcp(): void {
+    this.mcp?.close();
+  }
+
+  private buildTools(): any[] {
+    const tools: any[] = [...TOOLS];
+    if (this.subagentDepth < 1) {
+      tools.push({
+        type: 'function',
+        function: {
+          name: 'spawn_subagent',
+          description:
+            'Delegate one read-only research task to a child agent. The child can read files, ' +
+            'list dirs, and search. It cannot write, edit, or run commands. It returns a summary.',
+          parameters: {
+            type: 'object',
+            properties: {
+              task: { type: 'string', description: 'The research task, with all context the child needs.' }
+            },
+            required: ['task']
+          }
+        }
+      });
+    }
+    for (const tool of this.mcpTools) {
+      tools.push({
+        type: 'function',
+        function: {
+          name: tool.namespacedName,
+          description: tool.description || `MCP tool ${tool.name} from ${tool.server}`,
+          parameters: tool.inputSchema
+        }
+      });
+    }
+    return tools;
+  }
+
+  private async runSubagent(task: string, signal?: AbortSignal): Promise<string> {
+    if (this.subagentDepth >= 1) return 'Error: subagents cannot spawn subagents.';
+    if (this.subagentRunner) return this.subagentRunner(task, signal);
+    const child = new HardrestAgent({
+      ...this.ownConfig,
+      subagentDepth: this.subagentDepth + 1,
+      subagentRunner: undefined,
+      mcpServers: undefined,
+      maxIterations: 8,
+      // Read-only: every destructive tool is denied inside the child.
+      onConfirm: async () => false,
+      onThinking: undefined,
+      onContent: undefined,
+      onToolStart: undefined,
+      onToolEnd: undefined,
+      onEvent: undefined
+    });
+    const summary = await child.chat(
+      'You are a read-only research subagent. Use read_file, list_dir, and grep_search only. ' +
+        'Answer with evidence: file paths and line facts. Task: ' + task,
+      signal
+    );
+    return summary || '(subagent returned no summary)';
   }
 
   private emit(event: AgentEvent): void {
@@ -518,7 +618,7 @@ export class HardrestAgent {
     const body: any = {
       model: this.model,
       messages: this.buildSentMessages(),
-      tools: TOOLS,
+      tools: this.buildTools(),
       tool_choice: 'auto',
       stream: true,
       ...(this.provider.includeStreamUsage ? { stream_options: { include_usage: true } } : {})
@@ -732,6 +832,7 @@ export class HardrestAgent {
       throw err;
     }
 
+    await this.ensureMcp();
     this.emit({ type: 'turn-start', model: this.model, provider: this.provider.label });
     this.messages.push({ role: 'user', content: userInput });
 
@@ -835,7 +936,7 @@ export class HardrestAgent {
         this.emit({ type: 'tool-start', name, args });
         this.onToolStart?.(name, args);
 
-        if (this.onConfirm && DESTRUCTIVE_TOOLS.has(name)) {
+        if (this.onConfirm && (DESTRUCTIVE_TOOLS.has(name) || name.startsWith('mcp__'))) {
           const approved = await this.onConfirm(name, args);
           if (!approved) {
             const deniedMsg = 'NOT APPLIED: tool execution denied by user. The change did not happen.';
@@ -868,7 +969,14 @@ export class HardrestAgent {
             case 'grep_search':
               result = grepSearch(args.pattern, args.path, this.toolPolicy);
               break;
+            case 'spawn_subagent':
+              result = await this.runSubagent(args.task, signal);
+              break;
             default:
+              if (name.startsWith('mcp__') && this.mcp) {
+                result = await this.mcp.callTool(name, args);
+                break;
+              }
               result = 'Unknown tool: ' + name;
           }
         } catch (err: any) {

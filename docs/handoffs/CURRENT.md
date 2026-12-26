@@ -21,6 +21,8 @@ Updated: 2026-12-26
   .hardrestrc.json, GripHub provider profile, actions v6, dependabot.
 - Fase 2: typed agent events, convergence checkpoint, AGENTS.md rules,
   NOT APPLIED marking, HardrestAgent name with VeniceAgent alias.
+- MCP stdio client with confirm-before-run tools, and a read-only
+  spawn_subagent tool with depth limit 1.
 - Fase 4 and 3: banner, status line, command palette and completion,
   /model, /copy, /doctor, /resume, /export, /commands, approval always
   choice, NO_COLOR plain mode.
@@ -33,7 +35,6 @@ Updated: 2026-12-26
 
 ## Still open
 
-- MCP client and subagents.
 - Sandbox parity for macOS and Windows.
 - Live Venice and Ollama verification.
 - Promptfoo workspace-dependent probe rerun.
@@ -42,4 +43,4 @@ Updated: 2026-12-26
 
 ## Next step
 
-Pick MCP or the TUI library. Keep one commit per unit. Keep CI green.
+Pick the TUI library or sandbox parity. Keep one commit per unit. Keep CI green.
