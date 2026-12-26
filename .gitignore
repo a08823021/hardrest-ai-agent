@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+*.log
+.DS_Store
+HANDOFF.md
+
+# Local launch/marketing drafts — not part of the shipped project
+launch/
+
+# Local project audit artifacts — not part of the shipped project
+project-teardown/

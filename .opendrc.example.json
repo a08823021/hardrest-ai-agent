@@ -1,0 +1,72 @@
+{
+  "_comment": "Copy this file to ~/.opendrc.json (applies everywhere) or ./.opendrc.json in a project (overrides the home config there). Legacy .veniceagentrc.json files are read only as a migration fallback. VENICE_API_KEY/VENICE_MODEL/VENICE_POSTURE/VENICE_PROFILE env vars always win.",
+
+  "model": "olafangensan-glm-4.7-flash-heretic",
+
+  "baseUrl": "https://api.venice.ai/api/v1",
+  "_baseUrl_comment": "OpenAI-compatible API base. Leave as Venice for the uncensored default. Point at a local Ollama abliterated model (http://localhost:11434/v1) for a fully off-grid uncensored setup — venice_parameters is only sent to Venice.",
+
+  "posture": "coding",
+  "_posture_options": ["coding", "raw"],
+
+  "veniceProfile": "opend",
+  "_veniceProfile_options": ["opend", "venice"],
+  "_veniceProfile_comment": "A/B switch for Venice-hosted models. opend uses only opend's system prompt (current/default behavior). venice also includes Venice's optimized system prompt. VENICE_PROFILE overrides this for clean side-by-side runs.",
+
+  "_contextTokens_comment": "Omit contextTokens to resolve Venice's current model-specific context window from /models at runtime (recommended). Set a positive integer only when you intentionally want a smaller/manual sliding-window budget.",
+
+  "deliberate": {
+    "mode": "auto",
+    "promptTokens": 8192,
+    "analysisTokens": 4096,
+    "critiqueTokens": 2048,
+    "synthesisTokens": 4096,
+    "reserveTokens": 1024
+  },
+  "_deliberate_comment": "Budgets for opend-deliberate. auto uses one pass only for obvious low-risk transformations; everything else gets proposal + 3 critics + hidden Sentinel + synthesis. All values must be positive integers that fit contextTokens.",
+
+  "maxRetries": 3,
+  "_maxRetries_comment": "Retry attempts on transient API errors (429/5xx/network) before giving up, with exponential backoff.",
+
+  "pricing": { "in": 0, "out": 0 },
+  "_pricing_comment": "USD per 1,000,000 tokens (in = prompt, out = completion). Leave at 0/0 to show token counts without a dollar cost — the heretic model's real pricing isn't hardcoded here.",
+
+  "bypassDefault": false,
+  "_bypassDefault_comment": "Start in bypass permission mode (auto-approve edits/commands inside the active boundary). Warning patterns still confirm, but regexes are not the security boundary.",
+
+  "showUsagePerTurn": false,
+  "_showUsagePerTurn_comment": "Print a token-usage line after every turn, in addition to the /usage command.",
+
+  "showThinking": true,
+  "_showThinking_comment": "Render the dimmed 'thinking>' reasoning panel in the terminal. Display-only: the model still produces reasoning regardless (that's veniceParams.disableThinking) — this just shows or hides it. Toggle at runtime with /thinking.",
+
+  "extraDenylist": [],
+  "_extraDenylist_comment": "Extra regex patterns (as strings) that always require confirmation for run_command, even in bypass mode — on top of the built-in catastrophic-command list.",
+
+  "_temperature_comment": "Sampling temperature. OMIT this key entirely to use the provider's default (recommended). If set, it is sent on every request. Can also be set via the VENICE_TEMPERATURE env var.",
+
+  "maxIterations": 50,
+  "_maxIterations_comment": "Max tool-call rounds the agent runs in a single turn before it stops to avoid an infinite loop.",
+
+  "commandTimeoutMs": 30000,
+  "_commandTimeoutMs_comment": "Hard timeout for run_command, in milliseconds. A command still running after this is killed and reported as timed out.",
+
+  "summarizeOnPrune": true,
+  "_summarizeOnPrune_comment": "When old conversation rounds fall out of the context window, condense them into a rolling structured summary (kept in context) instead of dropping them outright. Costs one extra non-streaming model call whenever eviction happens. Set false for the old drop-and-forget behavior.",
+
+  "maxSummaryTokens": 1024,
+  "_maxSummaryTokens_comment": "max_tokens for the summarizer call. Bounds how large the rolling summary can grow (kept well under provider ceilings).",
+
+  "sessionRetentionDays": 30,
+  "_sessionRetentionDays_comment": "Delete session files older than this many days at startup. Set 0 to disable automatic retention.",
+
+  "autoSave": true,
+  "_autoSave_comment": "Auto-save non-empty interactive sessions on exit. Session files use restrictive permissions and common credential redaction.",
+
+  "veniceParams": {
+    "disableThinking": false,
+    "stripThinkingResponse": false,
+    "includeVeniceSystemPrompt": false
+  },
+  "_veniceParams_comment": "Venice-only request options (ignored on non-Venice endpoints). disableThinking:false makes the model emit reasoning and stripThinkingResponse:false lets opend preserve/render it. includeVeniceSystemPrompt is kept for backward compatibility; when veniceProfile is explicitly set, the profile controls that flag."
+}
