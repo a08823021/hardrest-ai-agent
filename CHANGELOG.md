@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-26 — hardrest 0.3.0
+- Rename product to hardrest; bin `hardrest` with `opend` aliases kept
+- Default provider is GripHub Router (https://griphubrouter.web.id/v1)
+- Default model is gpt-6-luna, cheapest up model on the 2026-12-26 status list
+- HARDREST_* env vars and .hardrestrc.json config; VENICE_* and .opendrc.json still work
+- Upgrade openai 4→7, dotenv 16→18, chalk 5→6, typescript 5→7, vitest 4→5
+- Typed agent events, convergence checkpoint at round 8, AGENTS.md project rules
+- Denied or failed mutations are marked NOT APPLIED
+- New commands: /model, /copy, /doctor, /resume, /export, /commands
+- Approval prompt gains an always-this-session choice
+- NO_COLOR / HARDREST_PLAIN plain mode, command completion, status line
+- Max tool rounds 50→24, command timeout 30s→60s
+
 ## 2026-08-29
 - Prepare public npm distribution as `@sudotsu/opend-ai`, with guarded publishes, `npm install -g @sudotsu/opend-ai`, and `npx @sudotsu/opend-ai`
 - Use the owner scope because npm's similarity protection rejects the unscoped `opend-ai` name

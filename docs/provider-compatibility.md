@@ -4,6 +4,7 @@ Provider support is evidence-based, not inferred from an “OpenAI-compatible”
 
 | Profile | Authentication | Request behavior | Context budget | Verification |
 |---|---|---|---:|---|
+| GripHub Router | API key required | Streaming tools, usage chunks, model status and pricing at /api/user-usage | Default: 128,000 | Live tool call verified 2026-12-26 (gpt-6-luna) |
 | Venice | API key required | Streaming tools, usage chunks, Venice reasoning parameters | Configured default: 96,000 | Live verification blocked |
 | Ollama local | No key required on loopback | Streaming tools; omits optional stream-usage request field | Default: 32,768 unless configured | Live verification blocked |
 | Generic OpenAI-compatible | Key required when remote | Conservative common request shape; no provider extensions | Default: 32,768 unless configured | Experimental/unverified |

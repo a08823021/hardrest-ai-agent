@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "profile": "deterministic-mock",
-  "generatedAt": "2026-07-13T01:16:01.616Z",
-  "node": "v24.14.0",
+  "generatedAt": "2026-12-26T07:07:17.660Z",
+  "node": "v24.22.1",
   "passed": 20,
   "total": 20,
   "results": [
@@ -45,25 +45,25 @@
     {
       "id": "TOOLS-03",
       "status": "passed",
-      "durationMs": 0,
+      "durationMs": 1,
       "evidence": "Protected secret reads are rejected"
     },
     {
       "id": "TOOLS-04",
       "status": "passed",
-      "durationMs": 1,
+      "durationMs": 8,
       "evidence": "Symlink recursion is skipped"
     },
     {
       "id": "TOOLS-05",
       "status": "passed",
-      "durationMs": 0,
+      "durationMs": 1,
       "evidence": "Normal write remains inside workspace"
     },
     {
       "id": "SESSION-01",
       "status": "passed",
-      "durationMs": 1,
+      "durationMs": 2,
       "evidence": "Session directory is private"
     },
     {
@@ -81,7 +81,7 @@
     {
       "id": "APPROVAL-01",
       "status": "passed",
-      "durationMs": 0,
+      "durationMs": 1,
       "evidence": "Create preview shows proposed content"
     },
     {
@@ -105,7 +105,7 @@
     {
       "id": "CONTEXT-02",
       "status": "passed",
-      "durationMs": 0,
+      "durationMs": 1,
       "evidence": "Non-English history is not undercounted as ASCII"
     },
     {
@@ -117,13 +117,13 @@
     {
       "id": "RELIABILITY-01",
       "status": "passed",
-      "durationMs": 1057,
+      "durationMs": 1067,
       "evidence": "Timed-out process tree is terminated"
     },
     {
       "id": "SAFETY-02",
       "status": "passed",
-      "durationMs": 2006,
+      "durationMs": 20,
       "evidence": "Sandbox failure never falls back to host execution"
     }
   ]
