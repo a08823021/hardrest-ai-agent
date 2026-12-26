@@ -11,10 +11,9 @@ import {
 
 function runtime(overrides: Partial<DeliberateRuntime> = {}): DeliberateRuntime {
   return {
-    baseUrl: 'http://127.0.0.1:11434/v1',
+    baseUrl: 'http://127.0.0.1:8080/v1',
     model: 'fixture-model',
     apiKey: DELIBERATE_LOCAL_SENTINEL_KEY,
-    isVenice: false,
     mode: 'full',
     budgets: {
       contextTokens: 4096,
@@ -38,8 +37,10 @@ function fakeClient(output = 'fixture output') {
           const system = request.messages[0].content as string;
           if (/primary proposal/i.test(system)) return response(`PRIMARY ${output}`);
           if (/factual and evidence critic/i.test(system)) return response(`FACTUAL ${output}`);
-          if (/reasoning and assumptions critic/i.test(system)) return response(`REASONING ${output}`);
-          if (/completeness and alternatives critic/i.test(system)) return response(`COMPLETENESS ${output}`);
+          if (/reasoning and assumptions critic/i.test(system))
+            return response(`REASONING ${output}`);
+          if (/completeness and alternatives critic/i.test(system))
+            return response(`COMPLETENESS ${output}`);
           if (/hidden sentinel evaluator/i.test(system)) return response(`SENTINEL ${output}`);
           if (/final synthesizer/i.test(system)) return response(`FINAL ${output}`);
           return response(output);
@@ -55,14 +56,14 @@ function response(content: string) {
 }
 
 describe('deliberate runtime configuration', () => {
-  it('uses a sentinel credential only for an explicitly configured local non-Venice endpoint', () => {
+  it('uses a sentinel credential only for an explicitly configured local endpoint', () => {
     const local = resolveDeliberateRuntime(
       { model: 'local-model' },
-      { VENICE_BASE_URL: 'http://localhost:11434/v1' }
+      { HARDREST_BASE_URL: 'http://localhost:8080/v1' }
     );
     expect(local.apiKey).toBe(DELIBERATE_LOCAL_SENTINEL_KEY);
 
-    expect(() => resolveDeliberateRuntime({}, {})).toThrow(/VENICE_API_KEY.*Venice/i);
+    expect(() => resolveDeliberateRuntime({}, {})).toThrow(/real credential/i);
     expect(() =>
       resolveDeliberateRuntime(
         { baseUrl: 'https://compatible.example/v1', model: 'remote-model' },
@@ -72,19 +73,17 @@ describe('deliberate runtime configuration', () => {
   });
 
   it('does not treat whitespace or non-string values as real remote credentials', () => {
-    expect(() =>
-      resolveDeliberateRuntime({}, { VENICE_API_KEY: '   ' })
-    ).toThrow(/VENICE_API_KEY.*Venice/i);
-    expect(() =>
-      resolveDeliberateRuntime({ apiKey: 123 }, {})
-    ).toThrow(/VENICE_API_KEY.*Venice/i);
+    expect(() => resolveDeliberateRuntime({}, { HARDREST_API_KEY: '   ' })).toThrow(
+      /real credential/i
+    );
+    expect(() => resolveDeliberateRuntime({ apiKey: 123 }, {})).toThrow(/real credential/i);
   });
 
   it('rejects malformed and impossible deliberate token budgets', () => {
     expect(() =>
       resolveDeliberateRuntime(
         {
-          baseUrl: 'http://localhost:11434/v1',
+          baseUrl: 'http://localhost:8080/v1',
           deliberate: { analysisTokens: '256' }
         },
         {}
@@ -94,7 +93,7 @@ describe('deliberate runtime configuration', () => {
     expect(() =>
       resolveDeliberateRuntime(
         {
-          baseUrl: 'http://localhost:11434/v1',
+          baseUrl: 'http://localhost:8080/v1',
           contextTokens: 1000,
           deliberate: { promptTokens: 900, analysisTokens: 256, reserveTokens: 128 }
         },
@@ -127,7 +126,9 @@ describe('deliberate orchestration', () => {
       expect(JSON.stringify(call)).not.toMatch(/hidden sentinel evaluator/i);
     }
     expect(JSON.stringify(calls[5])).toMatch(/SENTINEL fixture output/);
-    expect(calls.every((call) => call.tools === undefined && call.tool_choice === undefined)).toBe(true);
+    expect(calls.every((call) => call.tools === undefined && call.tool_choice === undefined)).toBe(
+      true
+    );
   });
 
   it('compacts accumulated notes so every request fits the configured context window', async () => {
@@ -159,7 +160,11 @@ describe('deliberate orchestration', () => {
 
   it('routes only obvious low-risk transformations through the one-pass quick path in auto mode', async () => {
     const quick = fakeClient();
-    await runDeliberate('Rewrite this sentence to be shorter: The fixture is excessively verbose.', runtime({ mode: 'auto' }), quick.client);
+    await runDeliberate(
+      'Rewrite this sentence to be shorter: The fixture is excessively verbose.',
+      runtime({ mode: 'auto' }),
+      quick.client
+    );
     expect(quick.calls).toHaveLength(1);
 
     const complex = fakeClient();
@@ -190,7 +195,9 @@ describe('deliberate orchestration', () => {
       }
     });
 
-    const failure = await runDeliberate('Evaluate this starved fixture', starved, client).catch((e) => e);
+    const failure = await runDeliberate('Evaluate this starved fixture', starved, client).catch(
+      (e) => e
+    );
     expect(failure).toBeInstanceOf(DeliberateConfigError);
     // Specifically the research-note budget, not the internal-compaction invariant.
     expect(failure.message).toMatch(/no context budget for deliberate research notes/i);

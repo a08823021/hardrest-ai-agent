@@ -1,4 +1,4 @@
-export type ProviderKind = 'griphub' | 'venice' | 'ollama' | 'openai-compatible';
+export type ProviderKind = 'griphub' | 'openai-compatible';
 
 export interface ProviderProfile {
   kind: ProviderKind;
@@ -7,7 +7,6 @@ export interface ProviderProfile {
   model: string;
   local: boolean;
   requiresApiKey: boolean;
-  sendVeniceParameters: boolean;
   includeStreamUsage: boolean;
   tested: boolean;
   contextTokens: number;
@@ -59,9 +58,7 @@ export function resolveProviderProfile(
   const url = parsedUrl(baseUrl);
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
   const griphub = host === 'griphubrouter.web.id';
-  const venice = host === 'venice.ai' || host.endsWith('.venice.ai');
   const local = isLocalHost(host);
-  const ollama = local && (url.port === '11434' || /ollama/i.test(model));
 
   if (griphub) {
     if (url.protocol !== 'https:') {
@@ -76,45 +73,9 @@ export function resolveProviderProfile(
       model,
       local: false,
       requiresApiKey: true,
-      sendVeniceParameters: false,
       includeStreamUsage: true,
       tested: true,
       contextTokens: contextOverride ?? 128000
-    };
-  }
-
-  if (venice) {
-    if (url.protocol !== 'https:') {
-      throw new Error(
-        `Invalid Venice provider base URL ${JSON.stringify(baseUrl)}: HTTPS is required`
-      );
-    }
-    return {
-      kind: 'venice',
-      label: 'Venice',
-      baseUrl: url.toString().replace(/\/$/, ''),
-      model,
-      local: false,
-      requiresApiKey: true,
-      sendVeniceParameters: true,
-      includeStreamUsage: true,
-      tested: false,
-      contextTokens: contextOverride ?? 96000
-    };
-  }
-
-  if (ollama) {
-    return {
-      kind: 'ollama',
-      label: 'Ollama (local)',
-      baseUrl: url.toString().replace(/\/$/, ''),
-      model,
-      local: true,
-      requiresApiKey: false,
-      sendVeniceParameters: false,
-      includeStreamUsage: false,
-      tested: false,
-      contextTokens: contextOverride ?? 32768
     };
   }
 
@@ -125,7 +86,6 @@ export function resolveProviderProfile(
     model,
     local,
     requiresApiKey: !local,
-    sendVeniceParameters: false,
     includeStreamUsage: false,
     tested: false,
     contextTokens: contextOverride ?? 32768
@@ -140,6 +100,7 @@ export function resolveProviderProfile(
  */
 export function providerDisclosure(profile: ProviderProfile): string {
   if (profile.local) return `${profile.label} · local endpoint · unverified profile`;
-  if (profile.tested) return `${profile.label} · remote provider receives prompts/tool results · live tested profile`;
+  if (profile.tested)
+    return `${profile.label} · remote provider receives prompts/tool results · live tested profile`;
   return `${profile.label} · remote provider receives prompts/tool results · unverified live profile`;
 }

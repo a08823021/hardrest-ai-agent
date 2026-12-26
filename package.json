@@ -58,7 +58,10 @@
     "eval:live": "npm run build && node scripts/run-live-evals.mjs",
     "test:cli": "npm run build && node scripts/cli-smoke.mjs",
     "check:release": "node scripts/check-release-facts.mjs",
-    "prepublishOnly": "npm test && npm run test:cli && npm run check:release"
+    "prepublishOnly": "npm test && npm run test:cli && npm run check:release",
+    "lint": "biome lint src scripts",
+    "format": "biome format --write src scripts",
+    "format:check": "biome format src scripts"
   },
   "dependencies": {
     "chalk": "^6.0.1",
@@ -68,6 +71,7 @@
     "re2js": "^2.13.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
     "@types/node": "^24.19.5",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",

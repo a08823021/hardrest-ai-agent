@@ -11,11 +11,17 @@ describe('loadConfig filesystem resolution', () => {
     const cwd = path.join(root, 'project');
     fs.mkdirSync(homeDir);
     fs.mkdirSync(cwd);
-    fs.writeFileSync(path.join(homeDir, '.opendrc.json'), JSON.stringify({ model: 'home-model', apiKey: 'home-key' }));
+    fs.writeFileSync(
+      path.join(homeDir, '.opendrc.json'),
+      JSON.stringify({ model: 'home-model', apiKey: 'home-key' })
+    );
     fs.writeFileSync(path.join(cwd, '.opendrc.json'), JSON.stringify({ model: 'project-model' }));
     try {
-      expect(loadConfig({}, { homeDir, cwd })).toMatchObject({ model: 'project-model', apiKey: 'home-key' });
-      expect(loadConfig({ VENICE_MODEL: 'env-model' }, { homeDir, cwd }).model).toBe('env-model');
+      expect(loadConfig({}, { homeDir, cwd })).toMatchObject({
+        model: 'project-model',
+        apiKey: 'home-key'
+      });
+      expect(loadConfig({ HARDREST_MODEL: 'env-model' }, { homeDir, cwd }).model).toBe('env-model');
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -27,10 +33,19 @@ describe('loadConfig filesystem resolution', () => {
     const cwd = path.join(root, 'project');
     fs.mkdirSync(homeDir);
     fs.mkdirSync(cwd);
-    fs.writeFileSync(path.join(homeDir, '.veniceagentrc.json'), JSON.stringify({ apiKey: 'legacy-home-key' }));
-    fs.writeFileSync(path.join(cwd, '.veniceagentrc.json'), JSON.stringify({ model: 'legacy-project-model' }));
+    fs.writeFileSync(
+      path.join(homeDir, '.opendrc.json'),
+      JSON.stringify({ apiKey: 'legacy-home-key' })
+    );
+    fs.writeFileSync(
+      path.join(cwd, '.opendrc.json'),
+      JSON.stringify({ model: 'legacy-project-model' })
+    );
     try {
-      expect(loadConfig({}, { homeDir, cwd })).toMatchObject({ apiKey: 'legacy-home-key', model: 'legacy-project-model' });
+      expect(loadConfig({}, { homeDir, cwd })).toMatchObject({
+        apiKey: 'legacy-home-key',
+        model: 'legacy-project-model'
+      });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -71,15 +86,15 @@ describe('mergeConfig precedence: DEFAULTS < home file < cwd file < env', () => 
     const cfg = mergeConfig(
       { model: 'home-model', apiKey: 'home-key', posture: 'raw' },
       { model: 'cwd-model' },
-      { VENICE_API_KEY: 'env-key', VENICE_MODEL: 'env-model', VENICE_POSTURE: 'coding' }
+      { HARDREST_API_KEY: 'env-key', HARDREST_MODEL: 'env-model', HARDREST_POSTURE: 'coding' }
     );
     expect(cfg.apiKey).toBe('env-key');
     expect(cfg.model).toBe('env-model');
     expect(cfg.posture).toBe('coding');
   });
 
-  it('ignores an invalid VENICE_POSTURE env value', () => {
-    const cfg = mergeConfig({ posture: 'raw' }, {}, { VENICE_POSTURE: 'nonsense' } as any);
+  it('ignores an invalid HARDREST_POSTURE env value', () => {
+    const cfg = mergeConfig({ posture: 'raw' }, {}, { HARDREST_POSTURE: 'nonsense' } as any);
     expect(cfg.posture).toBe('raw');
   });
 
@@ -93,21 +108,23 @@ describe('mergeConfig precedence: DEFAULTS < home file < cwd file < env', () => 
     expect(cfg.apiKey).toBe('file-key');
   });
 
-  it('defaults baseUrl to Venice', () => {
+  it('defaults baseUrl to GripHub Router', () => {
     const cfg = mergeConfig({}, {}, {});
     expect(cfg.baseUrl).toBe('https://griphubrouter.web.id/v1');
   });
 
   it('resolves baseUrl with env > cwd > home > default precedence', () => {
     expect(mergeConfig({ baseUrl: 'home-url' }, {}, {}).baseUrl).toBe('home-url');
-    expect(mergeConfig({ baseUrl: 'home-url' }, { baseUrl: 'cwd-url' }, {}).baseUrl).toBe('cwd-url');
+    expect(mergeConfig({ baseUrl: 'home-url' }, { baseUrl: 'cwd-url' }, {}).baseUrl).toBe(
+      'cwd-url'
+    );
     expect(
       mergeConfig(
         { baseUrl: 'home-url' },
         { baseUrl: 'cwd-url' },
-        { VENICE_BASE_URL: 'http://localhost:11434/v1' }
+        { HARDREST_BASE_URL: 'http://localhost:8080/v1' }
       ).baseUrl
-    ).toBe('http://localhost:11434/v1');
+    ).toBe('http://localhost:8080/v1');
   });
 });
 
@@ -135,17 +152,17 @@ describe('mergeConfig temperature validation', () => {
   });
 
   it('lets a valid env override replace the file value', () => {
-    const cfg = mergeConfig({ temperature: 0.2 }, {}, { VENICE_TEMPERATURE: '0.9' });
+    const cfg = mergeConfig({ temperature: 0.2 }, {}, { HARDREST_TEMPERATURE: '0.9' });
     expect(cfg.temperature).toBe(0.9);
   });
 
   it('ignores a non-numeric env override, keeping the valid file value', () => {
-    const cfg = mergeConfig({ temperature: 0.2 }, {}, { VENICE_TEMPERATURE: 'hot' });
+    const cfg = mergeConfig({ temperature: 0.2 }, {}, { HARDREST_TEMPERATURE: 'hot' });
     expect(cfg.temperature).toBe(0.2);
   });
 
   it('env override rescues an invalid file temperature', () => {
-    const cfg = mergeConfig({ temperature: null } as any, {}, { VENICE_TEMPERATURE: '0.5' });
+    const cfg = mergeConfig({ temperature: null } as any, {}, { HARDREST_TEMPERATURE: '0.5' });
     expect(cfg.temperature).toBe(0.5);
   });
 });

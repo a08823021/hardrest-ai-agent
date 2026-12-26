@@ -34,7 +34,10 @@ describe('splitThink', () => {
   });
 
   it('handles a <think> tag split across many one-character chunks', () => {
-    const { visible, thinking } = streamChar('before<think>reasoning here</think>after', freshState());
+    const { visible, thinking } = streamChar(
+      'before<think>reasoning here</think>after',
+      freshState()
+    );
     expect(visible).toBe('beforeafter');
     expect(thinking).toBe('reasoning here');
   });

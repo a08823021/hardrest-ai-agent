@@ -81,9 +81,9 @@ describe('deliberate CLI configuration safety', () => {
         encoding: 'utf8',
         env: {
           ...process.env,
-          VENICE_API_KEY: '',
-          VENICE_BASE_URL: 'http://127.0.0.1:9/v1',
-          VENICE_MODEL: 'fixture-model'
+          HARDREST_API_KEY: '',
+          HARDREST_BASE_URL: 'http://127.0.0.1:9/v1',
+          HARDREST_MODEL: 'fixture-model'
         },
         timeout: 5_000
       });
@@ -104,9 +104,9 @@ describe('deliberate CLI configuration safety', () => {
     try {
       const code = await runDeliberateCli(['Explain the fixture'], {
         env: {
-          VENICE_API_KEY: 'real-key',
-          VENICE_BASE_URL: 'https://api.venice.ai/api/v1',
-          VENICE_MODEL: 'fixture-model'
+          HARDREST_API_KEY: 'real-key',
+          HARDREST_BASE_URL: 'https://griphubrouter.web.id/v1',
+          HARDREST_MODEL: 'fixture-model'
         },
         homeDir: fixture,
         cwd: fixture,
@@ -133,9 +133,9 @@ describe('deliberate CLI configuration safety', () => {
     try {
       const code = await runDeliberateCli(['Explain the fixture'], {
         env: {
-          VENICE_API_KEY: '',
-          VENICE_BASE_URL: 'https://api.venice.ai/api/v1',
-          VENICE_MODEL: 'fixture-model'
+          HARDREST_API_KEY: '',
+          HARDREST_BASE_URL: 'https://griphubrouter.web.id/v1',
+          HARDREST_MODEL: 'fixture-model'
         },
         homeDir: fixture,
         cwd: fixture,
@@ -149,13 +149,13 @@ describe('deliberate CLI configuration safety', () => {
 
       expect(code).toBe(2);
       expect(constructed).toBe(0);
-      expect(stderr.join('\n')).toMatch(/VENICE_API_KEY.*Venice endpoint/i);
+      expect(stderr.join('\n')).toMatch(/real credential/i);
     } finally {
       fs.rmSync(fixture, { recursive: true, force: true });
     }
   });
 
-  it('fails before constructing a Venice request when no real credential is configured', () => {
+  it('fails before constructing a request when no real credential is configured', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'opend-deliberate-no-key-'));
 
     try {
@@ -166,15 +166,15 @@ describe('deliberate CLI configuration safety', () => {
           ...process.env,
           HOME: home,
           USERPROFILE: home,
-          VENICE_API_KEY: '',
-          VENICE_BASE_URL: 'https://api.venice.ai/api/v1',
-          VENICE_MODEL: 'fixture-model'
+          HARDREST_API_KEY: '',
+          HARDREST_BASE_URL: 'https://griphubrouter.web.id/v1',
+          HARDREST_MODEL: 'fixture-model'
         },
         timeout: 5_000
       });
 
       expect(result.status).toBe(2);
-      expect(result.stderr).toMatch(/VENICE_API_KEY.*Venice endpoint/i);
+      expect(result.stderr).toMatch(/real credential/i);
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }

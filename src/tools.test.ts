@@ -2,11 +2,24 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { commandEnvironment, createToolPolicy, editFile, grepSearch, previewUntrackedFiles, readFile, runCommand, writeFile } from './tools.js';
+import {
+  commandEnvironment,
+  createToolPolicy,
+  editFile,
+  grepSearch,
+  previewUntrackedFiles,
+  readFile,
+  runCommand,
+  writeFile
+} from './tools.js';
 
 let dir: string;
-beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'opend-tools-')); });
-afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'opend-tools-'));
+});
+afterEach(() => {
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
 describe('workspace tool policy', () => {
   it('rejects workspace escapes and protected secret reads', () => {
@@ -58,24 +71,37 @@ describe('workspace tool policy', () => {
     fs.writeFileSync(path.join(dir, 'search.txt'), `Hello   WORLD\n${'a'.repeat(100_000)}c`);
     expect(grepSearch('hello\\s+world', 'search.txt', policy)).toContain('Hello   WORLD');
     expect(grepSearch('(aa|a)*b', 'search.txt', policy)).toBe('[]');
-    expect(() => grepSearch('(', 'search.txt', policy)).toThrow(/Invalid or unsupported regex pattern/);
+    expect(() => grepSearch('(', 'search.txt', policy)).toThrow(
+      /Invalid or unsupported regex pattern/
+    );
   });
 
   it('terminates command trees when cancelled', async () => {
     if (process.platform === 'win32') return;
-    const policy = createToolPolicy({ workspaceRoot: dir, executionProfile: 'unsafe-host', timeoutMs: 30_000 });
+    const policy = createToolPolicy({
+      workspaceRoot: dir,
+      executionProfile: 'unsafe-host',
+      timeoutMs: 30_000
+    });
     const controller = new AbortController();
     const resultPromise = runCommand('sleep 30', policy, controller.signal);
     setTimeout(() => controller.abort(), 25);
     await expect(resultPromise).resolves.toContain('command cancelled');
-    await expect(runCommand('echo no', policy, AbortSignal.abort())).resolves.toContain('cancelled before launch');
+    await expect(runCommand('echo no', policy, AbortSignal.abort())).resolves.toContain(
+      'cancelled before launch'
+    );
   });
 
   it('constructs a platform-aware minimal command environment and executes unsafe-host with it', async () => {
     const policy = createToolPolicy({ workspaceRoot: dir, executionProfile: 'unsafe-host' });
     const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'opend-env-'));
     try {
-      const env = commandEnvironment(policy, process.platform, { ...process.env, OPEND_TEST_SECRET: 'do-not-copy' }, tempRoot);
+      const env = commandEnvironment(
+        policy,
+        process.platform,
+        { ...process.env, OPEND_TEST_SECRET: 'do-not-copy' },
+        tempRoot
+      );
       expect(env.OPEND_WORKSPACE).toBe(dir);
       expect(env.OPEND_TEST_SECRET).toBeUndefined();
       expect(env.PATH).toContain(path.delimiter);
@@ -106,14 +132,23 @@ describe('workspace tool policy', () => {
       fs.writeFileSync(outsideFile, 'outside secret');
       fs.symlinkSync(outsideFile, path.join(dir, 'linked-secret.txt'));
 
-      const guarded = previewUntrackedFiles(['safe-one.txt', '.netrc', 'linked-secret.txt'], policy);
+      const guarded = previewUntrackedFiles(
+        ['safe-one.txt', '.netrc', 'linked-secret.txt'],
+        policy
+      );
       expect(guarded).toContain('safe one');
       expect(guarded).toContain('protected path not previewed');
-      expect(guarded).toMatch(/linked-secret\.txt \((?:symlink not previewed|preview unavailable:.*symlink)/);
+      expect(guarded).toMatch(
+        /linked-secret\.txt \((?:symlink not previewed|preview unavailable:.*symlink)/
+      );
       expect(guarded).not.toContain('protected secret');
       expect(guarded).not.toContain('outside secret');
 
-      const bounded = previewUntrackedFiles(['safe-one.txt', 'safe-two.txt', 'safe-three.txt'], policy, 2);
+      const bounded = previewUntrackedFiles(
+        ['safe-one.txt', 'safe-two.txt', 'safe-three.txt'],
+        policy,
+        2
+      );
       expect(bounded).toContain('safe one');
       expect(bounded).toContain('safe two');
       expect(bounded).not.toContain('safe three');
@@ -125,8 +160,12 @@ describe('workspace tool policy', () => {
 
   it('kills the full unsafe-host process group on timeout', async () => {
     if (process.platform === 'win32') return;
-    const policy = createToolPolicy({ workspaceRoot: dir, executionProfile: 'unsafe-host', timeoutMs: 1000 });
-    const result = await runCommand("sleep 30 & echo $! > child.pid; wait", policy);
+    const policy = createToolPolicy({
+      workspaceRoot: dir,
+      executionProfile: 'unsafe-host',
+      timeoutMs: 1000
+    });
+    const result = await runCommand('sleep 30 & echo $! > child.pid; wait', policy);
     expect(result).toContain('process tree terminated');
     const pid = Number(fs.readFileSync(path.join(dir, 'child.pid'), 'utf-8').trim());
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -136,9 +175,15 @@ describe('workspace tool policy', () => {
   it('never falls back to host execution when sandbox launch fails', async () => {
     const marker = path.join(os.tmpdir(), `opend-host-marker-${process.pid}`);
     fs.rmSync(marker, { force: true });
-    const policy = createToolPolicy({ workspaceRoot: dir, executionProfile: 'sandbox', timeoutMs: 2000 });
+    const policy = createToolPolicy({
+      workspaceRoot: dir,
+      executionProfile: 'sandbox',
+      timeoutMs: 2000
+    });
     const result = await runCommand(`printf escaped > ${JSON.stringify(marker)}`, policy);
-    expect(result).toMatch(/ERROR:.*(?:Bubblewrap|bwrap|unavailable on native Windows|Refusing host execution)/i);
+    expect(result).toMatch(
+      /ERROR:.*(?:Bubblewrap|bwrap|unavailable on native Windows|Refusing host execution)/i
+    );
     expect(fs.existsSync(marker)).toBe(false);
   });
 });
@@ -148,9 +193,9 @@ describe('grep_search filtering', () => {
     const policy = createToolPolicy({ workspaceRoot: dir });
     fs.writeFileSync(path.join(dir, '.gitignore'), 'secret.txt\nbuilt/\n');
     fs.writeFileSync(path.join(dir, 'keep.txt'), 'needle here');
-    fs.writeFileSync(path.join(dir, 'secret.txt'), 'needle here');       // gitignored file
+    fs.writeFileSync(path.join(dir, 'secret.txt'), 'needle here'); // gitignored file
     fs.mkdirSync(path.join(dir, 'built'));
-    fs.writeFileSync(path.join(dir, 'built', 'gen.txt'), 'needle here');  // gitignored dir
+    fs.writeFileSync(path.join(dir, 'built', 'gen.txt'), 'needle here'); // gitignored dir
     fs.mkdirSync(path.join(dir, 'node_modules'));
     fs.writeFileSync(path.join(dir, 'node_modules', 'dep.txt'), 'needle here'); // always-skip
 
@@ -163,14 +208,14 @@ describe('grep_search filtering', () => {
 
   it('honors a .gitignore inherited from an enclosing repo above the search root', () => {
     const policy = createToolPolicy({ workspaceRoot: dir });
-    fs.mkdirSync(path.join(dir, '.git'));                    // dir is the repo root
+    fs.mkdirSync(path.join(dir, '.git')); // dir is the repo root
     fs.writeFileSync(path.join(dir, '.gitignore'), 'logs/\n');
     fs.mkdirSync(path.join(dir, 'src'));
     fs.mkdirSync(path.join(dir, 'src', 'logs'));
     fs.writeFileSync(path.join(dir, 'src', 'logs', 'run.txt'), 'needle');
     fs.writeFileSync(path.join(dir, 'src', 'app.txt'), 'needle');
 
-    const out = grepSearch('needle', 'src', policy);        // search a subdir of the repo
+    const out = grepSearch('needle', 'src', policy); // search a subdir of the repo
     expect(out).toContain('app.txt');
     expect(out).not.toContain('run.txt');
   });
@@ -192,5 +237,25 @@ describe('grep_search filtering', () => {
     fs.writeFileSync(path.join(dir, 'target.txt'), 'needle');
     // Pointed at explicitly → the user's intent wins over the ignore rule.
     expect(grepSearch('needle', 'target.txt', policy)).toContain('target.txt');
+  });
+});
+
+import { buildSeatbeltProfile, sandboxBackend, createToolPolicy as makePolicy } from './tools.js';
+
+describe('sandbox backends', () => {
+  it('maps platforms to backends', () => {
+    expect(sandboxBackend('linux')).toBe('bubblewrap');
+    expect(sandboxBackend('darwin')).toBe('seatbelt');
+    expect(sandboxBackend('win32')).toBe('unavailable');
+  });
+
+  it('builds a seatbelt profile scoped to the workspace', () => {
+    const policy = makePolicy({ workspaceRoot: process.cwd() });
+    const profile = buildSeatbeltProfile(policy);
+    expect(profile).toContain('(deny default)');
+    expect(profile).toContain(policy.workspaceRoot);
+    expect(profile).not.toContain('(allow network*)');
+    const net = buildSeatbeltProfile({ ...policy, allowNetwork: true });
+    expect(net).toContain('(allow network*)');
   });
 });

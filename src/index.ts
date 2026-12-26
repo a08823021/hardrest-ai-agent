@@ -6,18 +6,38 @@ import fs from 'fs';
 import { spawnSync } from 'child_process';
 import dotenv from 'dotenv';
 import chalk from 'chalk';
-import { Spinner } from './spinner.js';
 import { HardrestAgent } from './agent.js';
 import { loadConfig } from './config.js';
-import { saveSession, loadSession, listSessions, deleteSession, pruneSessions } from './session.js';
+import {
+  saveSession,
+  loadSession,
+  listSessions,
+  deleteSession,
+  pruneSessions,
+  searchSessions
+} from './session.js';
 import { compileExtraDenylist, isCatastrophic } from './denylist.js';
-import { COMMANDS, filterCommands, osc52, pink, statusLine, theme, styleThinkingLine, summarizeArgs } from './render.js';
+import {
+  COMMANDS,
+  filterCommands,
+  osc52,
+  statusLine,
+  theme,
+  summarizeArgs,
+  renderMarkdown
+} from './render.js';
 import { formatChangelog, loadChangelog } from './updates.js';
-import { createToolPolicy, previewUntrackedFiles, type ExecutionProfile } from './tools.js';
+import {
+  createToolPolicy,
+  previewUntrackedFiles,
+  sandboxBackend,
+  type ExecutionProfile
+} from './tools.js';
 import { resolveProviderProfile, providerDisclosure } from './provider.js';
 import { buildApprovalPreview } from './preview.js';
 import { createCheckpoint, restoreCheckpoint, listCheckpoints } from './checkpoint.js';
 import { TuiSession } from './tui.js';
+import { RenderSession } from './render-session.js';
 
 type CliOptions = {
   command: 'interactive' | 'exec';
@@ -61,7 +81,8 @@ function parseCli(argv: string[]): CliOptions {
     else if (arg === '--tui') options.tui = true;
     else if (arg === '--profile') {
       const profile = input[++i];
-      if (profile !== 'sandbox' && profile !== 'unsafe-host') throw new Error('--profile must be sandbox or unsafe-host');
+      if (profile !== 'sandbox' && profile !== 'unsafe-host')
+        throw new Error('--profile must be sandbox or unsafe-host');
       options.profile = profile;
       options.profileExplicit = true;
     } else if (arg === '--workspace') {
@@ -76,7 +97,9 @@ function parseCli(argv: string[]): CliOptions {
   return options;
 }
 
-const packageJson = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf-8'));
+const packageJson = JSON.parse(
+  fs.readFileSync(new URL('../package.json', import.meta.url), 'utf-8')
+);
 const CLI_HELP = `hardrest ${packageJson.version}
 
 Usage:
@@ -100,8 +123,14 @@ try {
   console.error(`hardrest: ${error.message}\nRun hardrest --help for usage.`);
   process.exit(2);
 }
-if (cli.help) { console.log(CLI_HELP); process.exit(0); }
-if (cli.version) { console.log(packageJson.version); process.exit(0); }
+if (cli.help) {
+  console.log(CLI_HELP);
+  process.exit(0);
+}
+if (cli.version) {
+  console.log(packageJson.version);
+  process.exit(0);
+}
 if (cli.command === 'exec' && !cli.prompt) {
   console.error('hardrest exec requires a prompt.');
   process.exit(2);
@@ -115,18 +144,15 @@ try {
 
 const HOME_ENV_PATH = path.join(os.homedir(), '.hardrest', '.env');
 const OPEND_HOME_ENV_PATH = path.join(os.homedir(), '.opend', '.env');
-// Legacy home file from when the tool was "venice-agent"; still read as a fallback.
-const LEGACY_HOME_ENV_PATH = path.join(os.homedir(), '.venice-agent', '.env');
 
 // Project-local .env first (dotenv won't override an already-set var), then the
 // global home file, so the key is found no matter where opend is launched. Because
 // dotenv never overrides an already-set var, load order is precedence order:
-// exported env > ./.env > ~/.opend/.env > ~/.venice-agent/.env (legacy) >
-// apiKey in ~/.opendrc.json (resolved in loadConfig).
+// exported env > ./.env > ~/.hardrest/.env > ~/.opend/.env (legacy) >
+// apiKey in ~/.hardrestrc.json (resolved in loadConfig).
 dotenv.config({ quiet: true });
 dotenv.config({ path: HOME_ENV_PATH, quiet: true });
 dotenv.config({ path: OPEND_HOME_ENV_PATH, quiet: true });
-dotenv.config({ path: LEGACY_HOME_ENV_PATH, quiet: true });
 
 const config = loadConfig();
 const provider = resolveProviderProfile(
@@ -136,11 +162,20 @@ const provider = resolveProviderProfile(
 );
 
 if (provider.requiresApiKey && !config.apiKey) {
-  console.error(theme.danger(`\nNo API key found for ${provider.label}.` ) + theme.dim(' Set it up once (works from any directory):'));
-  console.error(theme.accent('  mkdir -p ~/.hardrest && echo "HARDREST_API_KEY=your-key" > ~/.hardrest/.env'));
-  console.error(theme.dim('Or export HARDREST_API_KEY in your shell, or add "apiKey" to ~/.hardrestrc.json.'));
-  if (provider.kind === 'griphub') console.error(theme.dim('Get a key at ') + chalk.underline('https://griphubrouter.web.id') + '\n');
-  else if (provider.kind === 'venice') console.error(theme.dim('Get a key at ') + chalk.underline('https://venice.ai') + '\n');
+  console.error(
+    theme.danger(`\nNo API key found for ${provider.label}.`) +
+      theme.dim(' Set it up once (works from any directory):')
+  );
+  console.error(
+    theme.accent('  mkdir -p ~/.hardrest && echo "HARDREST_API_KEY=your-key" > ~/.hardrest/.env')
+  );
+  console.error(
+    theme.dim('Or export HARDREST_API_KEY in your shell, or add "apiKey" to ~/.hardrestrc.json.')
+  );
+  if (provider.kind === 'griphub')
+    console.error(
+      theme.dim('Get a key at ') + chalk.underline('https://griphubrouter.web.id') + '\n'
+    );
   process.exit(1);
 }
 
@@ -152,119 +187,30 @@ const toolPolicy = createToolPolicy({
 });
 
 if (cli.profile === 'unsafe-host') {
-  console.error(theme.danger.bold('WARNING: unsafe-host is active. Model commands can affect the full machine and network.'));
+  console.error(
+    theme.danger.bold(
+      'WARNING: unsafe-host is active. Model commands can affect the full machine and network.'
+    )
+  );
 }
 
 try {
   pruneSessions(config.sessionRetentionDays);
 } catch (error: any) {
-  console.error(theme.warn(`Warning: session retention maintenance failed (${error.message}); continuing startup.`));
+  console.error(
+    theme.warn(
+      `Warning: session retention maintenance failed (${error.message}); continuing startup.`
+    )
+  );
 }
 
 const extraDenylist = compileExtraDenylist(config.extraDenylist);
 
-// Owns the live-render state for a single agent turn: the startup spinner and
-// which stream (thinking vs. answer) is currently printing, so section headers
-// print exactly once per switch.
-class RenderSession {
-  private spinner: Spinner | null;
-  private mode: 'none' | 'thinking' | 'content' = 'none';
-  private thinkBuffer = '';
-
-  constructor() {
-    this.spinner = new Spinner();
-    this.spinner.start();
-  }
-
-  private stopSpinner() {
-    if (this.spinner) {
-      this.spinner.stop();
-      this.spinner = null;
-    }
-  }
-
-  // Buffer reasoning fragments and only render on complete lines, so pattern
-  // highlighting sees whole words. Each printed line is indented under the header.
-  thinking(text: string) {
-    this.stopSpinner();
-    if (this.mode !== 'thinking') {
-      process.stdout.write('\n' + theme.dim('thinking'));
-      this.mode = 'thinking';
-    }
-    this.thinkBuffer += text;
-    let nl: number;
-    while ((nl = this.thinkBuffer.indexOf('\n')) !== -1) {
-      const line = this.thinkBuffer.slice(0, nl);
-      this.thinkBuffer = this.thinkBuffer.slice(nl + 1);
-      process.stdout.write('\n' + theme.accent.dim('│ ') + styleThinkingLine(line));
-    }
-  }
-
-  // Emit any buffered partial last line before leaving thinking mode.
-  private flushThinking() {
-    if (this.thinkBuffer.length > 0) {
-      process.stdout.write('\n' + theme.accent.dim('│ ') + styleThinkingLine(this.thinkBuffer));
-      this.thinkBuffer = '';
-    }
-  }
-
-  content(text: string) {
-    this.stopSpinner();
-    if (this.mode === 'thinking') this.flushThinking();
-    if (this.mode !== 'content') {
-      process.stdout.write('\n\n' + theme.accent.bold('◆ '));
-      this.mode = 'content';
-    }
-    process.stdout.write(text);
-  }
-
-  toolStart(name: string, args: any) {
-    this.stopSpinner();
-    if (this.mode === 'thinking') this.flushThinking();
-    const summary = summarizeArgs(name, args);
-    process.stdout.write(
-      '\n\n' + theme.tool('⚙ ') + theme.tool.bold(name) +
-      (summary ? ' ' + pink(summary) : '') + '\n'
-    );
-    this.mode = 'none';
-  }
-
-  toolEnd(_name: string, result: string) {
-    const snippet = result.length > 300 ? result.slice(0, 300) + ' …(truncated)' : result;
-    process.stdout.write(theme.dim('  ↳ ' + snippet.replace(/\n/g, ' ')) + '\n');
-    this.mode = 'none';
-  }
-
-  notice(message: string) {
-    this.stopSpinner();
-    process.stdout.write('\n' + theme.dim('⚠ ' + message) + '\n');
-  }
-
-  cancelled() {
-    this.stopSpinner();
-    if (this.mode === 'thinking') this.flushThinking();
-    process.stdout.write('\n' + theme.warn('⏹ cancelled') + '\n\n');
-  }
-
-  finish() {
-    this.stopSpinner();
-    if (this.mode === 'thinking') this.flushThinking();
-    process.stdout.write('\n\n');
-  }
-
-  error(message: string) {
-    this.stopSpinner();
-    console.error(theme.danger('\nAn error occurred: ' + message + '\n'));
-  }
-}
-
-// Permission mode. 'ask' (default, safe): confirm every destructive tool call.
-// 'bypass': auto-approve — except commands matching CATASTROPHIC, which always ask.
 let bypass = config.bypassDefault;
 
 // Whether to render the reasoning panel. This is a *display* switch only — the
 // model still produces reasoning (that's governed server-side by
-// veniceParams.disableThinking); this just hides it from the terminal.
+// server-side reasoning); this just hides it from the terminal.
 let showThinking = config.showThinking;
 
 function modeLabel(): string {
@@ -297,7 +243,10 @@ let streaming = false;
 let controller: AbortController | null = null;
 let rl: readline.Interface | undefined;
 let tui: TuiSession | null = null;
-const tuiMode = () => cli.command === 'interactive' && (cli.tui || process.env.HARDREST_TUI === '1') && !!process.stdout.isTTY;
+const tuiMode = () =>
+  cli.command === 'interactive' &&
+  (cli.tui || process.env.HARDREST_TUI === '1') &&
+  !!process.stdout.isTTY;
 function prompt(): void {
   if (tui) tui.draw();
   else rl?.prompt();
@@ -321,7 +270,6 @@ const agent = new HardrestAgent({
   commandTimeoutMs: config.commandTimeoutMs,
   summarizeOnPrune: config.summarizeOnPrune,
   maxSummaryTokens: config.maxSummaryTokens,
-  veniceParams: config.veniceParams,
   mcpServers: config.mcpServers,
   toolPolicy,
   onThinking: (text) => {
@@ -337,13 +285,16 @@ const agent = new HardrestAgent({
     else render?.content(text);
   },
   onToolStart: (name, args) => {
-    if (cli.command === 'exec') process.stderr.write(`\n[tool] ${name} ${summarizeArgs(name, args)}\n`);
+    if (cli.command === 'exec')
+      process.stderr.write(`\n[tool] ${name} ${summarizeArgs(name, args)}\n`);
     else if (tui) tui.append(theme.tool(`[tool] ${name} ${summarizeArgs(name, args)}`));
     else render?.toolStart(name, args);
   },
   onToolEnd: (name, result) => {
-    if (cli.command === 'exec') process.stderr.write(`[tool-result] ${name}: ${result.slice(0, 300).replace(/\n/g, ' ')}\n`);
-    else if (tui) tui.append(theme.dim(`[tool-result] ${name}: ${result.slice(0, 300).replace(/\n/g, ' ')}`));
+    if (cli.command === 'exec')
+      process.stderr.write(`[tool-result] ${name}: ${result.slice(0, 300).replace(/\n/g, ' ')}\n`);
+    else if (tui)
+      tui.append(theme.dim(`[tool-result] ${name}: ${result.slice(0, 300).replace(/\n/g, ' ')}`));
     else render?.toolEnd(name, result);
   },
   onNotice: (message) => {
@@ -370,7 +321,8 @@ const agent = new HardrestAgent({
     }
 
     if (cli.command === 'exec') {
-      if (previewText) process.stderr.write(`\n${operation.toUpperCase()} ${args.path}\n${previewText}\n`);
+      if (previewText)
+        process.stderr.write(`\n${operation.toUpperCase()} ${args.path}\n${previewText}\n`);
       return cli.allowChanges && previewSafe && !catastrophic;
     }
 
@@ -378,7 +330,9 @@ const agent = new HardrestAgent({
     if (bypass && !catastrophic && previewSafe) return true;
 
     if (catastrophic) {
-      console.log('\n' + theme.danger.bold('CATASTROPHIC COMMAND — confirming even in bypass mode:'));
+      console.log(
+        '\n' + theme.danger.bold('CATASTROPHIC COMMAND — confirming even in bypass mode:')
+      );
     } else {
       console.log('\n' + theme.danger.bold('SECURITY WARNING:'));
     }
@@ -403,23 +357,30 @@ const agent = new HardrestAgent({
       const choice = await tui.confirm();
       if (choice === 'a') {
         bypass = true;
-        console.log(theme.dim('Bypass mode on for this session. Catastrophic commands still confirm.'));
+        console.log(
+          theme.dim('Bypass mode on for this session. Catastrophic commands still confirm.')
+        );
         return true;
       }
       return choice === 'y';
     }
     return new Promise<boolean>((resolve) => {
-      rl!.question(theme.warn.bold('Allow this action? [y]es / [n]o / [a]lways this session: '), (answer) => {
-        const choice = answer.trim().toLowerCase();
-        if (choice === 'a' || choice === 'always') {
-          bypass = true;
-          rl?.setPrompt(promptText());
-          console.log(theme.dim('Bypass mode on for this session. Catastrophic commands still confirm.'));
-          resolve(true);
-          return;
+      rl!.question(
+        theme.warn.bold('Allow this action? [y]es / [n]o / [a]lways this session: '),
+        (answer) => {
+          const choice = answer.trim().toLowerCase();
+          if (choice === 'a' || choice === 'always') {
+            bypass = true;
+            rl?.setPrompt(promptText());
+            console.log(
+              theme.dim('Bypass mode on for this session. Catastrophic commands still confirm.')
+            );
+            resolve(true);
+            return;
+          }
+          resolve(choice === 'y' || choice === 'yes');
         }
-        resolve(choice === 'y' || choice === 'yes');
-      });
+      );
     });
   }
 });
@@ -427,7 +388,8 @@ const agent = new HardrestAgent({
 const HELP_TEXT = [
   theme.accent('/mode') + theme.dim(' (or /bypass, /auto) — toggle ask ⇄ bypass permission mode'),
   theme.accent('/posture') + theme.dim(' — toggle coding ⇄ raw system prompt'),
-  theme.accent('/thinking') + theme.dim(' — toggle the reasoning panel shown ⇄ hidden (display only)'),
+  theme.accent('/thinking') +
+    theme.dim(' — toggle the reasoning panel shown ⇄ hidden (display only)'),
   theme.accent('/save [name]') + theme.dim(' — save the current conversation to disk'),
   theme.accent('/load <name>') + theme.dim(' — restore a previously saved conversation'),
   theme.accent('/sessions') + theme.dim(' — list saved conversations'),
@@ -441,13 +403,25 @@ const HELP_TEXT = [
   theme.accent('/doctor') + theme.dim(' — check provider, workspace, sandbox, and config'),
   theme.accent('/resume') + theme.dim(' — load the most recent saved session'),
   theme.accent('/export [name]') + theme.dim(' — export the conversation to a markdown file'),
+  theme.accent('/plan') + theme.dim(' — toggle plan mode (read-only, no changes applied)'),
+  theme.accent('/review') + theme.dim(' — review current git changes with the agent'),
+  theme.accent('/image <path> [prompt]') + theme.dim(' — send an image with a prompt'),
+  theme.accent('/search <text>') + theme.dim(' — search saved sessions'),
+  theme.accent('/render') + theme.dim(' — render the last answer as markdown'),
   theme.accent('/mcp') + theme.dim(' — list MCP servers and their tools'),
   theme.accent('/commands [prefix]') + theme.dim(' — list commands, optionally filtered'),
   theme.accent('/usage') + theme.dim(' — show token usage (and cost, if pricing is configured)'),
-  theme.accent('/updates') + theme.dim(' — list changes & fixes by date') + theme.dim(' (alias: ') + theme.accent('/latest') + theme.dim(')'),
+  theme.accent('/updates') +
+    theme.dim(' — list changes & fixes by date') +
+    theme.dim(' (alias: ') +
+    theme.accent('/latest') +
+    theme.dim(')'),
   theme.accent('/help') + theme.dim(' — show this list'),
   theme.accent('clear') + theme.dim(' — wipe conversation history'),
-  theme.accent('exit') + theme.dim(' / ') + theme.accent('quit') + theme.dim(' — quit (Ctrl+C also cancels an in-flight answer first)')
+  theme.accent('exit') +
+    theme.dim(' / ') +
+    theme.accent('quit') +
+    theme.dim(' — quit (Ctrl+C also cancels an in-flight answer first)')
 ].join('\n');
 
 /**
@@ -458,13 +432,27 @@ const HELP_TEXT = [
  * @returns A formatted change summary, or a message indicating that the workspace is not a supported Git repository or has no changes.
  */
 function workspaceDiff(): string {
-  const status = spawnSync('git', ['status', '--short', '--untracked-files=all'], { cwd: toolPolicy.workspaceRoot, encoding: 'utf-8' });
+  const status = spawnSync('git', ['status', '--short', '--untracked-files=all'], {
+    cwd: toolPolicy.workspaceRoot,
+    encoding: 'utf-8'
+  });
   if (status.status !== 0) return 'Current workspace is not a supported Git repository.';
-  const diff = spawnSync('git', ['diff', '--no-ext-diff', '--', '.'], { cwd: toolPolicy.workspaceRoot, encoding: 'utf-8' });
-  const cached = spawnSync('git', ['diff', '--cached', '--no-ext-diff', '--', '.'], { cwd: toolPolicy.workspaceRoot, encoding: 'utf-8' });
-  const untracked = status.stdout.split('\n').filter((line) => line.startsWith('?? ')).map((line) => line.slice(3));
+  const diff = spawnSync('git', ['diff', '--no-ext-diff', '--', '.'], {
+    cwd: toolPolicy.workspaceRoot,
+    encoding: 'utf-8'
+  });
+  const cached = spawnSync('git', ['diff', '--cached', '--no-ext-diff', '--', '.'], {
+    cwd: toolPolicy.workspaceRoot,
+    encoding: 'utf-8'
+  });
+  const untracked = status.stdout
+    .split('\n')
+    .filter((line) => line.startsWith('?? '))
+    .map((line) => line.slice(3));
   const untrackedPreviews = previewUntrackedFiles(untracked, toolPolicy);
-  const output = [status.stdout.trim(), cached.stdout.trim(), diff.stdout.trim(), untrackedPreviews].filter(Boolean).join('\n\n');
+  const output = [status.stdout.trim(), cached.stdout.trim(), diff.stdout.trim(), untrackedPreviews]
+    .filter(Boolean)
+    .join('\n\n');
   return output || 'No Git changes in the workspace.';
 }
 
@@ -481,15 +469,21 @@ function printBanner() {
   line(key('model') + theme.ok(agent.getModel()));
   line(key('provider') + theme.dim(providerDisclosure(agent.getProviderProfile())));
   line(key('workspace') + theme.accent(toolPolicy.workspaceRoot));
-  line(key('boundary') + (cli.profile === 'unsafe-host'
-    ? theme.danger.bold('UNSAFE HOST · unrestricted effects')
-    : theme.ok(`bubblewrap · workspace write · network ${cli.allowNetwork ? 'allowed' : 'blocked'}`)));
+  line(
+    key('boundary') +
+      (cli.profile === 'unsafe-host'
+        ? theme.danger.bold('UNSAFE HOST · unrestricted effects')
+        : theme.ok(
+            `${sandboxBackend()} · workspace write · network ${cli.allowNetwork ? 'allowed' : 'blocked'}`
+          ))
+  );
   line(key('mode') + modeLabel());
   line(key('posture') + postureLabel());
   line(key('thinking') + thinkingLabel());
   line();
   line(theme.dim('/help for commands · /commands for the palette · /copy copies the last answer'));
-  if (cli.profile === 'unsafe-host') line(theme.danger.bold('WARNING: unsafe-host can affect the full machine and network.'));
+  if (cli.profile === 'unsafe-host')
+    line(theme.danger.bold('WARNING: unsafe-host can affect the full machine and network.'));
   console.log('');
 }
 
@@ -509,13 +503,15 @@ if (tuiMode()) {
   tui = new TuiSession({
     header: () =>
       theme.accent.bold(' hardrest ') +
-      theme.dim(`· ${agent.getModel()} · ${agent.getProviderProfile().label} · ${toolPolicy.workspaceRoot}`),
+      theme.dim(
+        `· ${agent.getModel()} · ${agent.getProviderProfile().label} · ${toolPolicy.workspaceRoot}`
+      ),
     status: () => {
       const usage = agent.getUsage();
       const mcp = agent.mcpStatus();
       return theme.dim(
         ` ${bypass ? 'bypass' : 'ask'} · ${agent.getPosture()} · ${usage.totalTokens} tokens` +
-        ` · mcp ${mcp.tools.length} tools · ${cli.profile}`
+          ` · mcp ${mcp.tools.length} tools · ${cli.profile}`
       );
     },
     prompt: () => promptText(),
@@ -524,12 +520,16 @@ if (tuiMode()) {
         const hits = filterCommands(input.split(' ')[0]);
         return theme.dim(hits.length ? hits.join('  ') : 'no command matches');
       }
-      return theme.dim('Enter send · PgUp/PgDn scroll · Ctrl+L clear · Ctrl+C cancel · /help commands');
+      return theme.dim(
+        'Enter send · PgUp/PgDn scroll · Ctrl+L clear · Ctrl+C cancel · /help commands'
+      );
     },
     onSubmit: (line) => {
-      lineQueue = lineQueue.then(() => handleLine(line)).catch((err: any) => {
-        console.error(theme.danger('Unexpected error: ' + err.message));
-      });
+      lineQueue = lineQueue
+        .then(() => handleLine(line))
+        .catch((err: any) => {
+          console.error(theme.danger('Unexpected error: ' + err.message));
+        });
       return lineQueue;
     },
     onCancel: () => {
@@ -579,7 +579,7 @@ function autoSaveOnExit(): void {
       model: agent.getModel(),
       posture: agent.getPosture(),
       messages: history,
-      summary: agent.getSummary(),
+      summary: agent.getSummary()
     });
     console.log(theme.dim('\nAuto-saved session → ' + savedPath));
   } catch {
@@ -590,9 +590,12 @@ function autoSaveOnExit(): void {
 function printUsage() {
   const u = agent.getUsage();
   let line =
-    theme.dim('Tokens — prompt: ') + theme.accent(u.promptTokens) +
-    theme.dim(', completion: ') + theme.accent(u.completionTokens) +
-    theme.dim(', total: ') + theme.accent(u.totalTokens);
+    theme.dim('Tokens — prompt: ') +
+    theme.accent(u.promptTokens) +
+    theme.dim(', completion: ') +
+    theme.accent(u.completionTokens) +
+    theme.dim(', total: ') +
+    theme.accent(u.totalTokens);
   if (u.priced) {
     line += theme.dim(' · cost: ') + theme.ok('$' + u.cost.toFixed(4));
   }
@@ -610,6 +613,53 @@ function printUsage() {
 let lineQueue: Promise<void> = Promise.resolve();
 let automaticCheckpoint: string | null = null;
 let lastAnswer = '';
+
+async function runTurn(promptTextInput: string, imageDataUrl?: string): Promise<void> {
+  if (!automaticCheckpoint) {
+    try {
+      automaticCheckpoint = createCheckpoint(toolPolicy.workspaceRoot);
+      console.log(theme.dim(`\nRecovery checkpoint → ${automaticCheckpoint}`));
+    } catch (err: any) {
+      console.error(
+        theme.warn(
+          `\nWarning: recovery checkpoint unavailable (${err.message}); continuing without one.`
+        )
+      );
+    }
+  }
+
+  render = tui ? null : new RenderSession();
+  controller = new AbortController();
+  streaming = true;
+
+  const turnStartedAt = Date.now();
+  try {
+    lastAnswer = imageDataUrl
+      ? await agent.chatWithImage(promptTextInput, imageDataUrl, controller.signal)
+      : await agent.chat(promptTextInput, controller.signal);
+    render?.finish();
+    const usage = agent.getUsage();
+    console.log(
+      theme.dim(
+        statusLine({
+          model: agent.getModel(),
+          provider: agent.getProviderProfile().label,
+          totalTokens: usage.totalTokens,
+          durationMs: Date.now() - turnStartedAt,
+          bypass
+        })
+      )
+    );
+    if (config.showUsagePerTurn) printUsage();
+  } catch (err: any) {
+    if (render) render.error(err.message);
+    else tui?.append(theme.danger('Error: ' + err.message));
+  } finally {
+    streaming = false;
+    controller = null;
+    render = null;
+  }
+}
 
 /**
  * Processes an interactive CLI input line as a command or agent prompt.
@@ -649,8 +699,12 @@ async function handleLine(line: string): Promise<void> {
 
   if (lower === '/mode' || lower === '/bypass' || lower === '/auto') {
     bypass = !bypass;
-    console.log('\nPermission mode → ' + modeLabel() +
-      (bypass ? theme.dim('  (catastrophic commands still confirmed)') : '') + '\n');
+    console.log(
+      '\nPermission mode → ' +
+        modeLabel() +
+        (bypass ? theme.dim('  (catastrophic commands still confirmed)') : '') +
+        '\n'
+    );
     rl?.setPrompt(promptText());
     prompt();
     return;
@@ -707,9 +761,13 @@ async function handleLine(line: string): Promise<void> {
 
   if (lower.startsWith('/delete-session ')) {
     const name = input.slice('/delete-session'.length).trim();
-    console.log(deleteSession(name)
-      ? theme.accent(`\nDeleted session ${name}. Filesystem deletion cannot guarantee physical-media erasure.\n`)
-      : theme.dim(`\nNo saved session named ${name}.\n`));
+    console.log(
+      deleteSession(name)
+        ? theme.accent(
+            `\nDeleted session ${name}. Filesystem deletion cannot guarantee physical-media erasure.\n`
+          )
+        : theme.dim(`\nNo saved session named ${name}.\n`)
+    );
     prompt();
     return;
   }
@@ -734,7 +792,11 @@ async function handleLine(line: string): Promise<void> {
 
   if (lower === '/checkpoints') {
     const checkpoints = listCheckpoints();
-    console.log(checkpoints.length ? '\n' + checkpoints.join('\n') + '\n' : theme.dim('\nNo checkpoints found.\n'));
+    console.log(
+      checkpoints.length
+        ? '\n' + checkpoints.join('\n') + '\n'
+        : theme.dim('\nNo checkpoints found.\n')
+    );
     prompt();
     return;
   }
@@ -782,21 +844,110 @@ async function handleLine(line: string): Promise<void> {
     return;
   }
 
+  if (lower === '/plan') {
+    const next = !agent.isReadOnly();
+    agent.setReadOnly(next);
+    console.log(
+      '\nPlan mode → ' +
+        (next
+          ? theme.warn.bold('on · read-only, changes are described not applied')
+          : theme.ok.bold('off · changes allowed again')) +
+        '\n'
+    );
+    prompt();
+    return;
+  }
+
+  if (lower === '/render') {
+    console.log(
+      lastAnswer ? '\n' + renderMarkdown(lastAnswer) + '\n' : theme.dim('\nNo answer yet.\n')
+    );
+    prompt();
+    return;
+  }
+
+  if (lower.startsWith('/search ')) {
+    const query = input.slice('/search'.length).trim();
+    const hits = searchSessions(query);
+    if (hits.length === 0) {
+      console.log(theme.dim(`\nNo saved session matches "${query}".\n`));
+    } else {
+      console.log('');
+      for (const hit of hits) {
+        console.log(theme.accent(hit.name) + theme.dim(`  ${hit.savedAt}`));
+        console.log(theme.dim('  ' + hit.snippet));
+      }
+      console.log('');
+    }
+    prompt();
+    return;
+  }
+
+  if (lower === '/review') {
+    const diff = workspaceDiff();
+    await runTurn(
+      'Review these workspace changes. List real bugs first with file and line evidence. ' +
+        'Then list risks and missing tests. Do not edit anything.\n\n' +
+        diff.slice(0, 60000)
+    );
+    prompt();
+    return;
+  }
+
+  if (lower.startsWith('/image ')) {
+    const rest = input.slice('/image'.length).trim();
+    const [imagePath, ...promptParts] = rest.split(/\s+/);
+    const promptTextInput =
+      promptParts.join(' ') || 'Describe this image and note anything relevant to the workspace.';
+    try {
+      const resolved = path.resolve(toolPolicy.workspaceRoot, imagePath);
+      const relative = path.relative(toolPolicy.workspaceRoot, resolved);
+      if (relative.startsWith('..')) throw new Error('image must be inside the workspace');
+      const ext = path.extname(resolved).toLowerCase();
+      const mime: Record<string, string> = {
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.webp': 'image/webp',
+        '.gif': 'image/gif'
+      };
+      if (!mime[ext]) throw new Error('supported image types: png, jpg, jpeg, webp, gif');
+      const bytes = fs.readFileSync(resolved);
+      if (bytes.length > 8 * 1024 * 1024) throw new Error('image is larger than 8 MB');
+      const dataUrl = `data:${mime[ext]};base64,${bytes.toString('base64')}`;
+      await runTurn(promptTextInput, dataUrl);
+    } catch (err: any) {
+      console.error(theme.danger('\nImage failed: ' + err.message + '\n'));
+    }
+    prompt();
+    return;
+  }
+
   if (lower === '/mcp') {
     const mcp = agent.mcpStatus();
     if (mcp.servers.length === 0) {
-      console.log(theme.dim('\nNo MCP servers configured. Add mcpServers to ~/.hardrestrc.json.\n'));
+      console.log(
+        theme.dim('\nNo MCP servers configured. Add mcpServers to ~/.hardrestrc.json.\n')
+      );
     } else {
       console.log('');
       for (const server of mcp.servers) {
         const tools = mcp.tools.filter((tool) => tool.server === server);
         const error = mcp.errors[server];
-        console.log(theme.accent(server) + theme.dim(error ? `  failed: ${error}` : `  ${tools.length} tools`));
+        console.log(
+          theme.accent(server) + theme.dim(error ? `  failed: ${error}` : `  ${tools.length} tools`)
+        );
         for (const tool of tools) {
-          console.log(theme.dim('  ' + tool.namespacedName + (tool.description ? ' — ' + tool.description : '')));
+          console.log(
+            theme.dim(
+              '  ' + tool.namespacedName + (tool.description ? ' — ' + tool.description : '')
+            )
+          );
         }
       }
-      console.log(theme.dim('MCP tools connect on the first turn and always ask before they run.\n'));
+      console.log(
+        theme.dim('MCP tools connect on the first turn and always ask before they run.\n')
+      );
     }
     prompt();
     return;
@@ -813,7 +964,9 @@ async function handleLine(line: string): Promise<void> {
   if (lower === '/model' || lower.startsWith('/model ')) {
     const next = input.slice('/model'.length).trim();
     if (!next) {
-      console.log(theme.dim(`\nModel: ${agent.getModel()} · provider: ${agent.getProviderProfile().label}\n`));
+      console.log(
+        theme.dim(`\nModel: ${agent.getModel()} · provider: ${agent.getProviderProfile().label}\n`)
+      );
     } else {
       agent.setModel(next);
       console.log(theme.accent(`\nModel → ${agent.getModel()}\n`));
@@ -827,7 +980,11 @@ async function handleLine(line: string): Promise<void> {
       console.log(theme.dim('\nNo answer to copy yet.\n'));
     } else {
       process.stdout.write(osc52(lastAnswer));
-      console.log(theme.dim(`\nCopied last answer (${lastAnswer.length} chars) via OSC 52. If your terminal blocks OSC 52, select the text manually.\n`));
+      console.log(
+        theme.dim(
+          `\nCopied last answer (${lastAnswer.length} chars) via OSC 52. If your terminal blocks OSC 52, select the text manually.\n`
+        )
+      );
     }
     prompt();
     return;
@@ -835,21 +992,38 @@ async function handleLine(line: string): Promise<void> {
 
   if (lower === '/doctor') {
     const profile = agent.getProviderProfile();
-    const bwrap = spawnSync('bwrap', ['--version'], { encoding: 'utf-8' });
+    const backend = sandboxBackend();
+    const probe = spawnSync(backend === 'seatbelt' ? 'sandbox-exec' : 'bwrap', ['--version'], {
+      encoding: 'utf-8'
+    });
     console.log('');
     console.log(theme.dim('provider  ') + profile.label + theme.dim(` (${profile.kind})`));
     console.log(theme.dim('endpoint  ') + profile.baseUrl);
     console.log(theme.dim('model     ') + agent.getModel());
-    console.log(theme.dim('api key   ') + (config.apiKey ? theme.ok('set') : theme.danger('missing')));
+    console.log(
+      theme.dim('api key   ') + (config.apiKey ? theme.ok('set') : theme.danger('missing'))
+    );
     console.log(theme.dim('workspace ') + toolPolicy.workspaceRoot);
-    console.log(theme.dim('sandbox   ') + (cli.profile === 'unsafe-host'
-      ? theme.danger('unsafe-host')
-      : bwrap.status === 0 ? theme.ok('bubblewrap available') : theme.danger('bubblewrap missing — commands fail closed')));
-    console.log(theme.dim('network   ') + (cli.allowNetwork ? 'allowed in sandbox' : 'blocked in sandbox'));
+    console.log(
+      theme.dim('sandbox   ') +
+        (cli.profile === 'unsafe-host'
+          ? theme.danger('unsafe-host')
+          : backend === 'unavailable'
+            ? theme.danger('unavailable on this platform — use WSL or unsafe-host')
+            : probe.status === 0 || backend === 'seatbelt'
+              ? theme.ok(backend + ' available')
+              : theme.danger(backend + ' missing — commands fail closed'))
+    );
+    console.log(
+      theme.dim('network   ') + (cli.allowNetwork ? 'allowed in sandbox' : 'blocked in sandbox')
+    );
     const mcp = agent.mcpStatus();
-    console.log(theme.dim('mcp       ') + (mcp.servers.length
-      ? `${mcp.servers.join(', ')} · ${mcp.tools.length} tools`
-      : 'no servers configured'));
+    console.log(
+      theme.dim('mcp       ') +
+        (mcp.servers.length
+          ? `${mcp.servers.join(', ')} · ${mcp.tools.length} tools`
+          : 'no servers configured')
+    );
     console.log(theme.dim('mode      ') + modeLabel());
     console.log('');
     prompt();
@@ -867,7 +1041,9 @@ async function handleLine(line: string): Promise<void> {
         agent.setHistory(data.messages);
         agent.setSummary(typeof data.summary === 'string' ? data.summary : '');
         if (data.posture === 'coding' || data.posture === 'raw') agent.setPosture(data.posture);
-        console.log(theme.accent(`\nResumed session "${latest.name}" (${data.messages.length} messages).\n`));
+        console.log(
+          theme.accent(`\nResumed session "${latest.name}" (${data.messages.length} messages).\n`)
+        );
       } catch (err: any) {
         console.error(theme.danger('\n' + err.message + '\n'));
       }
@@ -877,7 +1053,10 @@ async function handleLine(line: string): Promise<void> {
   }
 
   if (lower === '/export' || lower.startsWith('/export ')) {
-    const name = (input.slice('/export'.length).trim() || 'hardrest-export').replace(/[^a-zA-Z0-9._-]/g, '-');
+    const name = (input.slice('/export'.length).trim() || 'hardrest-export').replace(
+      /[^a-zA-Z0-9._-]/g,
+      '-'
+    );
     const file = path.join(toolPolicy.workspaceRoot, name.endsWith('.md') ? name : name + '.md');
     const lines = [`# hardrest session export`, '', `Model: ${agent.getModel()}`, ''];
     for (const message of agent.getHistory()) {
@@ -894,49 +1073,18 @@ async function handleLine(line: string): Promise<void> {
     return;
   }
 
-  if (!automaticCheckpoint) {
-    try {
-      automaticCheckpoint = createCheckpoint(toolPolicy.workspaceRoot);
-      console.log(theme.dim(`\nRecovery checkpoint → ${automaticCheckpoint}`));
-    } catch (err: any) {
-      console.error(theme.warn(`\nWarning: recovery checkpoint unavailable (${err.message}); continuing without one.`));
-    }
-  }
-
-  render = tui ? null : new RenderSession();
-  controller = new AbortController();
-  streaming = true;
-
-  const turnStartedAt = Date.now();
-  try {
-    lastAnswer = await agent.chat(input, controller.signal);
-    render?.finish();
-    const usage = agent.getUsage();
-    console.log(theme.dim(statusLine({
-      model: agent.getModel(),
-      provider: agent.getProviderProfile().label,
-      totalTokens: usage.totalTokens,
-      durationMs: Date.now() - turnStartedAt,
-      bypass
-    })));
-    if (config.showUsagePerTurn) printUsage();
-  } catch (err: any) {
-    if (render) render.error(err.message);
-    else tui?.append(theme.danger('Error: ' + err.message));
-  } finally {
-    streaming = false;
-    controller = null;
-    render = null;
-  }
+  await runTurn(input);
 
   prompt();
 }
 
 rl?.on('line', (line) => {
-  lineQueue = lineQueue.then(() => handleLine(line)).catch((err: any) => {
-    console.error(theme.danger('\nUnexpected error: ' + err.message + '\n'));
-    prompt();
-  });
+  lineQueue = lineQueue
+    .then(() => handleLine(line))
+    .catch((err: any) => {
+      console.error(theme.danger('\nUnexpected error: ' + err.message + '\n'));
+      prompt();
+    });
 });
 
 rl?.on('SIGINT', () => {

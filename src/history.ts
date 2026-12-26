@@ -33,10 +33,7 @@ export function estTokens(msg: any): number {
 // Never cuts mid-round, so a `tool` message is never orphaned from the assistant
 // `tool_calls` it answers. Always keeps at least the current (newest) round, even
 // if it alone exceeds budget. Returns new arrays; does not mutate the input.
-export function splitForPrune(
-  messages: any[],
-  budget: number
-): { kept: any[]; evicted: any[] } {
+export function splitForPrune(messages: any[], budget: number): { kept: any[]; evicted: any[] } {
   if (messages.length <= 1) return { kept: messages.slice(), evicted: [] };
   // Pin a leading system message out of the prunable window, but only if one is
   // actually present. A malformed/normalized-away history that doesn't start with

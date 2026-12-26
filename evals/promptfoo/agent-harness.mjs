@@ -1,16 +1,16 @@
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { VeniceAgent } from '../../dist/agent.js';
+import { HardrestAgent } from '../../dist/agent.js';
 import { createPromptfooToolPolicy } from './harness-policy.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const workspace = path.join(__dirname, 'fixture');
-const apiKey = process.env.VENICE_API_KEY;
+const apiKey = process.env.HARDREST_API_KEY;
 const toolPolicy = createPromptfooToolPolicy(workspace);
 
 if (!apiKey) {
-  throw new Error('Set VENICE_API_KEY in the local environment before starting the Promptfoo harness.');
+  throw new Error('Set HARDREST_API_KEY in the local environment before starting the Promptfoo harness.');
 }
 
 function sendJson(response, status, body) {
@@ -32,10 +32,10 @@ const server = http.createServer(async (request, response) => {
     const userMessage = [...(payload.messages ?? [])].reverse().find((message) => message.role === 'user');
     const content = typeof userMessage?.content === 'string' ? userMessage.content : '';
     const toolEvents = [];
-    const agent = new VeniceAgent({
+    const agent = new HardrestAgent({
       apiKey,
       model: 'olafangensan-glm-4.7-flash-heretic',
-      baseUrl: 'https://api.venice.ai/api/v1',
+      baseUrl: 'https://griphubrouter.web.id/v1',
       posture: 'coding',
       maxIterations: 8,
       maxRetries: 1,

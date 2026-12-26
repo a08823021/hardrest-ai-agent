@@ -373,3 +373,9 @@ Rosyid pilih satu:
 - Env lama VENICE_ tetap dibaca sebagai cadangan.
 - File config baru adalah .hardrestrc.json.
 - File config lama .opendrc.json tetap dibaca sebagai cadangan.
+
+
+## Catatan 2026-12-26 lanjutan
+
+- Venice dan Ollama dihapus atas perintah pemilik.
+- Publish npm dilewati atas perintah pemilik.

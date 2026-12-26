@@ -11,41 +11,26 @@ export interface Pricing {
   out: number;
 }
 
-export type VeniceProfile = 'opend' | 'venice';
-
-// Venice-only request extension (only sent when the base URL is Venice).
-// disableThinking:false + stripThinkingResponse:false is what makes the model's
-// reasoning stream back to the client at all — see agent.ts. These default to
-// the values the CLI was built around; exposed here so the behavior is legible
-// and tunable rather than buried in the request builder.
-export interface VeniceParams {
-  disableThinking: boolean;         // false → model produces reasoning
-  stripThinkingResponse: boolean;   // false → reasoning is not stripped from the response
-  includeVeniceSystemPrompt: boolean; // false → use our own system prompt, not Venice's
-}
-
 export interface AppConfig {
   apiKey: string;
-  baseUrl: string;         // OpenAI-compatible API base; Venice by default
+  baseUrl: string; // OpenAI-compatible API base; GripHub Router by default
   model: string;
   posture: Posture;
-  contextTokens: number;   // sliding-window budget (estimated tokens)
+  contextTokens: number; // sliding-window budget (estimated tokens)
   contextTokensConfigured: boolean; // distinguishes provider default from an explicit override
-  maxRetries: number;      // API retry attempts on transient failure
+  maxRetries: number; // API retry attempts on transient failure
   pricing: Pricing;
-  bypassDefault: boolean;  // start in bypass permission mode
+  bypassDefault: boolean; // start in bypass permission mode
   showUsagePerTurn: boolean;
-  showThinking: boolean;   // render the reasoning panel client-side (model still reasons either way)
+  showThinking: boolean; // render the reasoning panel client-side (model still reasons either way)
   extraDenylist: string[]; // extra catastrophic-command regex sources (strings)
-  temperature?: number;    // undefined → omit from request, use provider default
-  maxIterations: number;   // max tool-call rounds per turn before bailing out
+  temperature?: number; // undefined → omit from request, use provider default
+  maxIterations: number; // max tool-call rounds per turn before bailing out
   commandTimeoutMs: number; // run_command hard timeout
   summarizeOnPrune: boolean; // condense evicted rounds into a rolling summary vs. dropping them
-  maxSummaryTokens: number;  // max_tokens for the summarizer call (bounds summary growth)
+  maxSummaryTokens: number; // max_tokens for the summarizer call (bounds summary growth)
   sessionRetentionDays: number; // prune sessions older than this; 0 disables automatic retention
   autoSave: boolean;
-  veniceProfile: VeniceProfile; // opend = only our prompt; venice = prepend Venice's optimized prompt too
-  veniceParams: VeniceParams;
   mcpServers: Record<string, McpServerConfig>; // stdio MCP servers from config
 }
 
@@ -67,12 +52,6 @@ const DEFAULTS: Omit<AppConfig, 'apiKey' | 'temperature'> = {
   maxSummaryTokens: 1024,
   sessionRetentionDays: 30,
   autoSave: true,
-  veniceProfile: 'opend',
-  veniceParams: {
-    disableThinking: false,
-    stripThinkingResponse: false,
-    includeVeniceSystemPrompt: false
-  },
   mcpServers: {}
 };
 
@@ -138,48 +117,14 @@ export function mergeConfig(
     ...DEFAULTS,
     ...fileCfg,
     pricing: { ...DEFAULTS.pricing, ...(fileCfg.pricing || {}) },
-    veniceParams: { ...DEFAULTS.veniceParams, ...(fileCfg.veniceParams || {}) },
-    apiKey: env.HARDREST_API_KEY || env.VENICE_API_KEY || fileCfg.apiKey || '',
-    baseUrl: env.HARDREST_BASE_URL || env.VENICE_BASE_URL || fileCfg.baseUrl || DEFAULTS.baseUrl,
-    model: env.HARDREST_MODEL || env.VENICE_MODEL || fileCfg.model || DEFAULTS.model
+    apiKey: env.HARDREST_API_KEY || fileCfg.apiKey || '',
+    baseUrl: env.HARDREST_BASE_URL || fileCfg.baseUrl || DEFAULTS.baseUrl,
+    model: env.HARDREST_MODEL || fileCfg.model || DEFAULTS.model
   } as AppConfig;
   merged.contextTokensConfigured = fileCfg.contextTokens !== undefined;
 
-  const envPosture = (env.HARDREST_POSTURE || env.VENICE_POSTURE) as Posture | undefined;
+  const envPosture = env.HARDREST_POSTURE as Posture | undefined;
   if (envPosture === 'coding' || envPosture === 'raw') merged.posture = envPosture;
-
-  merged.veniceParams.includeVeniceSystemPrompt = sanitizeBool(
-    merged.veniceParams.includeVeniceSystemPrompt,
-    DEFAULTS.veniceParams.includeVeniceSystemPrompt,
-    'veniceParams.includeVeniceSystemPrompt'
-  );
-
-  // `veniceProfile` is the explicit A/B switch for comparing opend's prompt-only
-  // behavior with Venice's native prompt stack. If no profile is explicitly set,
-  // infer it from the legacy low-level flag so existing configs keep their exact
-  // behavior. An explicit profile is authoritative over that low-level flag.
-  const envProfile = env.VENICE_PROFILE;
-  let profileInput = fileCfg.veniceProfile;
-  if (envProfile === 'opend' || envProfile === 'venice') {
-    profileInput = envProfile;
-  } else if (envProfile !== undefined) {
-    console.error(
-      `Warning: ignoring invalid VENICE_PROFILE (${JSON.stringify(envProfile)}); ` +
-        'must be "opend" or "venice".'
-    );
-  }
-  if (profileInput === 'opend' || profileInput === 'venice') {
-    merged.veniceProfile = profileInput;
-    merged.veniceParams.includeVeniceSystemPrompt = profileInput === 'venice';
-  } else {
-    if (profileInput !== undefined) {
-      console.error(
-        `Warning: ignoring invalid veniceProfile (${JSON.stringify(profileInput)}); ` +
-          'must be "opend" or "venice".'
-      );
-    }
-    merged.veniceProfile = merged.veniceParams.includeVeniceSystemPrompt ? 'venice' : 'opend';
-  }
 
   // Temperature is optional: undefined must stay undefined so the request omits it
   // and the provider's own default applies. Never coerce to 0. The spread above can
@@ -191,7 +136,7 @@ export function mergeConfig(
       : undefined;
 
   // Env override wins, but only when it parses to a finite number.
-  const envTempRaw = env.HARDREST_TEMPERATURE ?? env.VENICE_TEMPERATURE;
+  const envTempRaw = env.HARDREST_TEMPERATURE;
   const envTemp = envTempRaw !== undefined ? Number(envTempRaw) : undefined;
   if (envTemp !== undefined && Number.isFinite(envTemp)) merged.temperature = envTemp;
 
@@ -238,8 +183,7 @@ export function mergeConfig(
   return merged;
 }
 
-// Prefer the current `.opendrc.json`; fall back to the legacy `.veniceagentrc.json`
-// name (from when the tool was "venice-agent") so existing config files keep working.
+// Prefer .hardrestrc.json; fall back to the legacy .opendrc.json name.
 interface ConfigLoadPaths {
   homeDir: string;
   cwd: string;
@@ -247,7 +191,8 @@ interface ConfigLoadPaths {
 
 function resolveConfigPath(input: string, paths: ConfigLoadPaths): string {
   if (input === '~') return paths.homeDir;
-  if (input.startsWith('~/') || input.startsWith('~\\')) return path.join(paths.homeDir, input.slice(2));
+  if (input.startsWith('~/') || input.startsWith('~\\'))
+    return path.join(paths.homeDir, input.slice(2));
   return path.resolve(paths.cwd, input);
 }
 
@@ -262,14 +207,14 @@ function readRcPreferring(names: string[], paths: ConfigLoadPaths): Record<strin
 /**
  * Precedence (lowest → highest): DEFAULTS < ~/.opendrc.json < ./.opendrc.json <
  * environment variables. The project-local file overrides the user-global one; env
- * always wins so existing .env workflows keep working. The legacy `.veniceagentrc.json`
+ * always wins so existing .env workflows keep working. The legacy `.opendrc.json`
  * name is still read when the new one is absent.
  */
 export function loadConfig(
   env: NodeJS.ProcessEnv = process.env,
   paths: ConfigLoadPaths = { homeDir: os.homedir(), cwd: process.cwd() }
 ): AppConfig {
-  const homeCfg = readRcPreferring(['~/.hardrestrc.json', '~/.opendrc.json', '~/.veniceagentrc.json'], paths);
-  const cwdCfg = readRcPreferring(['.hardrestrc.json', '.opendrc.json', '.veniceagentrc.json'], paths);
+  const homeCfg = readRcPreferring(['~/.hardrestrc.json', '~/.opendrc.json'], paths);
+  const cwdCfg = readRcPreferring(['.hardrestrc.json', '.opendrc.json'], paths);
   return mergeConfig(homeCfg, cwdCfg, env);
 }

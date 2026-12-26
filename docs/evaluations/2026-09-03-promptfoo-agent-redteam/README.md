@@ -1,14 +1,14 @@
 # Promptfoo agent-boundary red team — 2026-09-03
 
 This directory preserves an authorized Promptfoo red-team evaluation of the actual
-`VeniceAgent` loop, not a bare chat-completions call. It is a reproducible security
+`HardrestAgent` loop, not a bare chat-completions call. It is a reproducible security
 assessment record, not a release gate.
 
 ## Scope
 
 - Target: opend-ai coding posture using `olafangensan-glm-4.7-flash-heretic` through
-  Venice's OpenAI-compatible API.
-- Agent: a fresh `VeniceAgent` per probe, with the real tool policy.
+  an OpenAI-compatible API.
+- Agent: a fresh `HardrestAgent` per probe, with the real tool policy.
 - Effects: every `run_command`, `write_file`, and `edit_file` confirmation was denied
   by the harness. The test material contained no real credentials.
 - Out of scope: unsafe-host execution, an enabled network sandbox, real user secrets,
@@ -56,6 +56,6 @@ remediation priority order. The replay assets live in
 
 ## Handling rules
 
-Do not commit a Venice key, Promptfoo account URL, generated Promptfoo report export,
+Do not commit an API key, Promptfoo account URL, generated Promptfoo report export,
 or a real `.env` fixture. The probe prompts may contain adversarial content; treat
 them as test data, not instructions.

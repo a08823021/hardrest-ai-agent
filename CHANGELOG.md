@@ -4,7 +4,7 @@
 - Rename product to hardrest; bin `hardrest` with `opend` aliases kept
 - Default provider is GripHub Router (https://griphubrouter.web.id/v1)
 - Default model is gpt-6-luna, cheapest up model on the 2026-12-26 status list
-- HARDREST_* env vars and .hardrestrc.json config; VENICE_* and .opendrc.json still work
+- HARDREST_* env vars and .hardrestrc.json config; HARDREST_* and .opendrc.json still work
 - Upgrade openai 4→7, dotenv 16→18, chalk 5→6, typescript 5→7, vitest 4→5
 - Typed agent events, convergence checkpoint at round 8, AGENTS.md project rules
 - Denied or failed mutations are marked NOT APPLIED
@@ -15,6 +15,12 @@
 - MCP client over stdio: mcpServers config, namespaced tools, confirm before run
 - spawn_subagent tool: read-only child agent, depth limit 1, 8 rounds max
 - New command: /mcp
+- Remove Venice and Ollama providers, env vars, params, and docs
+- Biome lint and format, wired into CI
+- Markdown render (/render), session search (/search), plan mode (/plan),
+  review mode (/review), image input (/image)
+- macOS Seatbelt sandbox backend; Windows stays fail-closed with WSL guidance
+- Parallel read-only tool batches, monolith split into tool-schema and render-session
 - Full-screen TUI layout with --tui / HARDREST_TUI=1: header, scrollable
   transcript, hint line, status bar, history, one-key approval
 
@@ -42,10 +48,7 @@
 ## 2026-07-04
 - Add semantic color highlighting to thinking stream (paths=green, tools=cyan, quotes=pink, numbers=amber)
 - Add custom animated spinner with on-brand phrases and brightness wave
-- Fix stale banner text (was "Venice.ai", now "opend-ai")
-- Add provider switching through VENICE_BASE_URL with Venice parameters sent conditionally
 - Add auto-save-on-exit across all exit paths (SIGINT, readline close, natural exit)
-- Rename project from venice-ai to opend-ai; published to github.com/sudotsu/opend-ai
 - Fix confirm prompt bug where "yy" was accepted as yes (rl.question pattern)
 
 ## 2026-07-03

@@ -1,7 +1,15 @@
 import { OpenAI } from 'openai';
-import { readFile, writeFile, editFile, listDir, runCommand, grepSearch, createToolPolicy, type ToolPolicy } from './tools.js';
+import {
+  readFile,
+  writeFile,
+  editFile,
+  listDir,
+  runCommand,
+  grepSearch,
+  createToolPolicy,
+  type ToolPolicy
+} from './tools.js';
 import { systemPromptFor, type Posture } from './prompts.js';
-import type { VeniceParams } from './config.js';
 import { pruneHistory, splitForPrune, estTokens } from './history.js';
 import { buildSummaryRequest, summaryMessage, SUMMARY_HEADER } from './summarize.js';
 import { splitThink } from './think.js';
@@ -9,6 +17,7 @@ import { resolveProviderProfile, type ProviderProfile } from './provider.js';
 import { validateToolCall } from './tool-validation.js';
 import type { AgentEvent, AgentEventHandler } from './events.js';
 import { McpManager, type McpServerConfig, type McpToolInfo } from './mcp.js';
+import { BASE_TOOLS, DESTRUCTIVE_TOOLS, READ_ONLY_TOOLS } from './tool-schema.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -26,102 +35,6 @@ export type Summarizer = (
 ) => Promise<SummarizeResult>;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const VENICE_MODEL_METADATA_TIMEOUT_MS = 5_000;
-
-const TOOLS = [
-  {
-    type: 'function' as const,
-    function: {
-      name: 'read_file',
-      description: 'Read the contents of a file. You can optionally specify a line range.',
-      parameters: {
-        type: 'object',
-        properties: {
-          path: { type: 'string', description: 'The relative or absolute path of the file to read.' },
-          startLine: { type: 'number', description: 'The 1-indexed start line to read (inclusive).' },
-          endLine: { type: 'number', description: 'The 1-indexed end line to read (inclusive).' }
-        },
-        required: ['path']
-      }
-    }
-  },
-  {
-    type: 'function' as const,
-    function: {
-      name: 'write_file',
-      description: 'Create a new file or overwrite an existing file with new content. For small changes to existing files, prefer edit_file instead.',
-      parameters: {
-        type: 'object',
-        properties: {
-          path: { type: 'string', description: 'The relative or absolute path of the file to write.' },
-          content: { type: 'string', description: 'The full content to write to the file.' }
-        },
-        required: ['path', 'content']
-      }
-    }
-  },
-  {
-    type: 'function' as const,
-    function: {
-      name: 'edit_file',
-      description: 'Make a targeted edit to an existing file by replacing a specific string. The old_string must match exactly one location in the file. Always read the file first to get the exact text.',
-      parameters: {
-        type: 'object',
-        properties: {
-          path: { type: 'string', description: 'The relative or absolute path of the file to edit.' },
-          old_string: { type: 'string', description: 'The exact text to find and replace. Must be unique in the file — include surrounding context if needed.' },
-          new_string: { type: 'string', description: 'The replacement text.' }
-        },
-        required: ['path', 'old_string', 'new_string']
-      }
-    }
-  },
-  {
-    type: 'function' as const,
-    function: {
-      name: 'list_dir',
-      description: 'List all files and subdirectories inside a directory.',
-      parameters: {
-        type: 'object',
-        properties: {
-          path: { type: 'string', description: 'The directory path to list (e.g., ".").' }
-        },
-        required: ['path']
-      }
-    }
-  },
-  {
-    type: 'function' as const,
-    function: {
-      name: 'run_command',
-      description: 'Execute a shell command on the user\'s local system and get the output. Commands time out after 30 seconds.',
-      parameters: {
-        type: 'object',
-        properties: {
-          command: { type: 'string', description: 'The shell command to run.' }
-        },
-        required: ['command']
-      }
-    }
-  },
-  {
-    type: 'function' as const,
-    function: {
-      name: 'grep_search',
-      description: 'Search for text matches (case-insensitive regex) within files in a directory.',
-      parameters: {
-        type: 'object',
-        properties: {
-          pattern: { type: 'string', description: 'The search term or regex pattern.' },
-          path: { type: 'string', description: 'The directory path to search inside (e.g., ".").' }
-        },
-        required: ['pattern', 'path']
-      }
-    }
-  }
-];
-
-const DESTRUCTIVE_TOOLS = new Set(['write_file', 'edit_file', 'run_command']);
 
 export interface UsageTotals {
   promptTokens: number;
@@ -145,7 +58,6 @@ export interface AgentConfig {
   commandTimeoutMs?: number;
   summarizeOnPrune?: boolean;
   maxSummaryTokens?: number;
-  veniceParams?: VeniceParams;
   toolPolicy?: ToolPolicy;
   onBeforeFileMutation?: (path: string) => void;
   // Injectable summarizer for tests; defaults to the real LLM-backed call.
@@ -170,7 +82,6 @@ export class HardrestAgent {
   private posture: Posture;
   private contextTokens: number;
   private contextTokensConfigured: boolean;
-  private modelLimitsResolved = false;
   private maxRetries: number;
   private pricing: { in: number; out: number };
   private temperature?: number;
@@ -179,7 +90,6 @@ export class HardrestAgent {
   private summarizeOnPrune: boolean;
   private maxSummaryTokens: number;
   private summarizer: Summarizer;
-  private veniceParams: VeniceParams;
   private messages: any[] = [];
   private summary = ''; // rolling condensed memory of rounds evicted from the window
   private usage = { promptTokens: 0, completionTokens: 0 };
@@ -195,6 +105,7 @@ export class HardrestAgent {
   private mcpReady: Promise<void> | null = null;
   private mcpTools: McpToolInfo[] = [];
   private subagentDepth: number;
+  private readOnly = false;
   private subagentRunner?: (task: string, signal?: AbortSignal) => Promise<string>;
   private ownConfig: AgentConfig;
   private toolPolicy: ToolPolicy;
@@ -212,7 +123,10 @@ export class HardrestAgent {
       (config.contextTokensConfigured !== false && config.contextTokens !== undefined);
     const contextOverride = this.contextTokensConfigured ? config.contextTokens : undefined;
     this.provider = resolveProviderProfile(baseURL, this.model, contextOverride);
-    this.client = new OpenAI({ apiKey: config.apiKey || 'hardrest-local-no-key', baseURL: this.provider.baseUrl });
+    this.client = new OpenAI({
+      apiKey: config.apiKey || 'hardrest-local-no-key',
+      baseURL: this.provider.baseUrl
+    });
     this.posture = config.posture || 'coding';
     this.contextTokens = this.provider.contextTokens;
     this.maxRetries = config.maxRetries ?? 3;
@@ -241,11 +155,6 @@ export class HardrestAgent {
         ? (config.maxSummaryTokens as number)
         : 1024;
     this.summarizer = config.summarizer ?? this.defaultSummarize.bind(this);
-    this.veniceParams = config.veniceParams ?? {
-      disableThinking: false,
-      stripThinkingResponse: false,
-      includeVeniceSystemPrompt: false
-    };
     this.onThinking = config.onThinking;
     this.onContent = config.onContent;
     this.onToolStart = config.onToolStart;
@@ -294,48 +203,6 @@ export class HardrestAgent {
     };
   }
 
-  // Venice publishes model-specific context limits from /models. Resolve that
-  // metadata once, before the first turn, instead of permanently treating the
-  // conservative provider fallback as the real window. Explicit user overrides
-  // always win. A catalog failure degrades to the existing fallback and never
-  // blocks inference.
-  private async resolveVeniceContext(signal?: AbortSignal): Promise<void> {
-    if (this.modelLimitsResolved || this.contextTokensConfigured || this.provider.kind !== 'venice') return;
-    this.modelLimitsResolved = true;
-
-    try {
-      const page: any = await (this.client.models as any).list({
-        timeout: VENICE_MODEL_METADATA_TIMEOUT_MS,
-        ...(signal ? { signal } : {})
-      });
-      const entry = page?.data?.find((candidate: any) => candidate?.id === this.model);
-      const discovered = Number(entry?.model_spec?.availableContextTokens);
-      if (!Number.isInteger(discovered) || discovered < 1024) {
-        this.onNotice?.(`Venice model metadata did not include a usable context limit for ${this.model}; keeping ${this.contextTokens} tokens`);
-        return;
-      }
-
-      if (discovered !== this.contextTokens) {
-        const previous = this.contextTokens;
-        this.contextTokens = discovered;
-        this.provider = { ...this.provider, contextTokens: discovered };
-        this.resizeToolOutputCap();
-        this.onNotice?.(
-          `Venice reports ${this.model} context window as ${discovered} tokens ` +
-            `(fallback was ${previous}); using provider metadata`
-        );
-      }
-    } catch (err: any) {
-      if (this.isAbort(err)) {
-        this.modelLimitsResolved = false;
-        throw err;
-      }
-      this.onNotice?.(
-        `could not resolve Venice model context (${err?.message || err}); keeping ${this.contextTokens}-token fallback`
-      );
-    }
-  }
-
   // Enforce the per-result cap on EVERY tool output at the single dispatch choke
   // point. Individual tools historically capped inconsistently (run_command honored
   // maxOutputChars, read_file hard-capped at 20k, grep_search not at all), which let
@@ -378,7 +245,7 @@ export class HardrestAgent {
   }
 
   private buildTools(): any[] {
-    const tools: any[] = [...TOOLS];
+    const tools: any[] = [...BASE_TOOLS];
     if (this.subagentDepth < 1) {
       tools.push({
         type: 'function',
@@ -390,7 +257,10 @@ export class HardrestAgent {
           parameters: {
             type: 'object',
             properties: {
-              task: { type: 'string', description: 'The research task, with all context the child needs.' }
+              task: {
+                type: 'string',
+                description: 'The research task, with all context the child needs.'
+              }
             },
             required: ['task']
           }
@@ -429,7 +299,8 @@ export class HardrestAgent {
     });
     const summary = await child.chat(
       'You are a read-only research subagent. Use read_file, list_dir, and grep_search only. ' +
-        'Answer with evidence: file paths and line facts. Task: ' + task,
+        'Answer with evidence: file paths and line facts. Task: ' +
+        task,
       signal
     );
     return summary || '(subagent returned no summary)';
@@ -444,7 +315,10 @@ export class HardrestAgent {
   }
 
   private systemPrompt(): string {
-    const base = systemPromptFor(this.posture, { model: this.model, provider: this.provider.label });
+    const base = systemPromptFor(this.posture, {
+      model: this.model,
+      provider: this.provider.label
+    });
     // Project rules: AGENTS.md in the workspace root, capped so a huge file
     // cannot eat the context window. Read once per prompt build.
     try {
@@ -455,6 +329,14 @@ export class HardrestAgent {
       // No AGENTS.md is normal.
     }
     return base;
+  }
+
+  setReadOnly(readOnly: boolean): void {
+    this.readOnly = readOnly;
+  }
+
+  isReadOnly(): boolean {
+    return this.readOnly;
   }
 
   setModel(model: string): void {
@@ -630,15 +512,6 @@ export class HardrestAgent {
     if (typeof this.temperature === 'number' && Number.isFinite(this.temperature)) {
       body.temperature = this.temperature;
     }
-    // `venice_parameters` is a Venice-only extension the OpenAI SDK types don't
-    // know about — only attach it when talking to Venice (see constructor).
-    if (this.provider.sendVeniceParameters) {
-      body.venice_parameters = {
-        disable_thinking: this.veniceParams.disableThinking,
-        strip_thinking_response: this.veniceParams.stripThinkingResponse,
-        include_venice_system_prompt: this.veniceParams.includeVeniceSystemPrompt
-      };
-    }
     const stream: any = await this.client.chat.completions.create(
       body,
       signal ? { signal } : undefined
@@ -666,7 +539,7 @@ export class HardrestAgent {
       if (!choice) continue;
       const delta: any = choice.delta;
 
-      // Primary reasoning channel for Venice reasoning models. Keep the exact
+      // Primary reasoning channel for reasoning models. Keep the exact
       // streamed reasoning so the assistant message can be replayed unchanged on
       // the next tool round / user turn (GLM preserved-thinking protocol).
       if (delta?.reasoning_content) {
@@ -751,13 +624,6 @@ export class HardrestAgent {
       max_tokens: this.maxSummaryTokens,
       temperature: 0
     };
-    if (this.provider.sendVeniceParameters) {
-      body.venice_parameters = {
-        disable_thinking: true,
-        strip_thinking_response: true,
-        include_venice_system_prompt: false
-      };
-    }
     const resp: any = await this.client.chat.completions.create(
       body,
       signal ? { signal } : undefined
@@ -817,21 +683,22 @@ export class HardrestAgent {
       this.messages = kept; // …then drop the now-summarized rounds
     } catch (err: any) {
       if (this.isAbort(err)) throw err; // leave history intact; caller cancels
-      this.onNotice?.(
-        `summary failed (${err?.message || err}); dropping oldest rounds this turn`
-      );
+      this.onNotice?.(`summary failed (${err?.message || err}); dropping oldest rounds this turn`);
       this.messages = kept;
     }
   }
 
-  async chat(userInput: string, signal?: AbortSignal): Promise<string> {
-    try {
-      await this.resolveVeniceContext(signal);
-    } catch (err: any) {
-      if (this.isAbort(err)) return '';
-      throw err;
-    }
+  async chatWithImage(text: string, imageDataUrl: string, signal?: AbortSignal): Promise<string> {
+    return this.chat(
+      [
+        { type: 'text', text },
+        { type: 'image_url', image_url: { url: imageDataUrl } }
+      ] as any,
+      signal
+    );
+  }
 
+  async chat(userInput: string, signal?: AbortSignal): Promise<string> {
     await this.ensureMcp();
     this.emit({ type: 'turn-start', model: this.model, provider: this.provider.label });
     this.messages.push({ role: 'user', content: userInput });
@@ -870,7 +737,9 @@ export class HardrestAgent {
             this.contextTokens = Math.max(1024, Math.floor(previous * 0.75));
             this.provider = { ...this.provider, contextTokens: this.contextTokens };
             this.resizeToolOutputCap();
-            this.onNotice?.(`provider rejected the context window; reducing budget from ${previous} to ${this.contextTokens} tokens and pruning again`);
+            this.onNotice?.(
+              `provider rejected the context window; reducing budget from ${previous} to ${this.contextTokens} tokens and pruning again`
+            );
             try {
               await this.applyPruneAndSummarize(signal);
               round = await this.runRound(signal);
@@ -909,6 +778,42 @@ export class HardrestAgent {
 
       // Every tool_call MUST get exactly one matching tool response, or the next
       // request 400s. Guarantee that on every path below (parse fail, denial, error).
+      // Parallel fast path: a batch of read-only tools runs concurrently.
+      // Results keep the original call order in history.
+      const allReadOnly =
+        assembledToolCalls.length > 1 &&
+        assembledToolCalls.every((tc: any) => READ_ONLY_TOOLS.has(tc.function.name));
+      if (allReadOnly) {
+        const results = await Promise.all(
+          assembledToolCalls.map(async (tc: any) => {
+            const name = tc.function.name;
+            let args: any;
+            try {
+              args = validateToolCall(name, JSON.parse(tc.function.arguments || '{}')).args;
+            } catch (err: any) {
+              return { tc, name, result: `Error: invalid arguments for ${name}: ${err.message}` };
+            }
+            this.emit({ type: 'tool-start', name, args });
+            this.onToolStart?.(name, args);
+            let result = '';
+            try {
+              if (name === 'read_file')
+                result = readFile(args.path, args.startLine, args.endLine, this.toolPolicy);
+              else if (name === 'list_dir') result = listDir(args.path, this.toolPolicy);
+              else result = grepSearch(args.pattern, args.path, this.toolPolicy);
+            } catch (err: any) {
+              result = 'Error: ' + err.message;
+            }
+            return { tc, name, result: this.capToolResult(result) };
+          })
+        );
+        for (const { tc, name, result } of results) {
+          this.emit({ type: 'tool-end', name, result, applied: true });
+          this.onToolEnd?.(name, result);
+          this.messages.push({ role: 'tool', tool_call_id: tc.id, name, content: result });
+        }
+        continue;
+      }
       for (const tc of assembledToolCalls) {
         const name = tc.function.name;
 
@@ -936,10 +841,19 @@ export class HardrestAgent {
         this.emit({ type: 'tool-start', name, args });
         this.onToolStart?.(name, args);
 
+        if (this.readOnly && (DESTRUCTIVE_TOOLS.has(name) || name.startsWith('mcp__'))) {
+          const deniedMsg =
+            'NOT APPLIED: plan mode is read-only. Describe the change instead of applying it.';
+          this.emit({ type: 'tool-end', name, result: deniedMsg, applied: false });
+          this.onToolEnd?.(name, deniedMsg);
+          this.messages.push({ role: 'tool', tool_call_id: tc.id, name, content: deniedMsg });
+          continue;
+        }
         if (this.onConfirm && (DESTRUCTIVE_TOOLS.has(name) || name.startsWith('mcp__'))) {
           const approved = await this.onConfirm(name, args);
           if (!approved) {
-            const deniedMsg = 'NOT APPLIED: tool execution denied by user. The change did not happen.';
+            const deniedMsg =
+              'NOT APPLIED: tool execution denied by user. The change did not happen.';
             this.onToolEnd?.(name, deniedMsg);
             this.messages.push({ role: 'tool', tool_call_id: tc.id, name, content: deniedMsg });
             continue;
@@ -1005,6 +919,3 @@ export class HardrestAgent {
     return capMsg;
   }
 }
-
-// Legacy name from the opend-ai era. Kept so embedders and tests keep working.
-export { HardrestAgent as VeniceAgent };

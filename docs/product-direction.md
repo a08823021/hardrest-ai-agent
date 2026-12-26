@@ -20,4 +20,4 @@ Authorized pentest and red-team work is a future secondary lab profile. It remai
 
 A user can give an uncensored model a coding task, see its exact provider and workspace authority, review proposed edits before approval, run commands inside a network-off workspace boundary, inspect the resulting diff, and restore a pre-task checkpoint.
 
-The versioned benchmark is `evals/cases.json`. Live Venice and Ollama results are intentionally blocked until run locally with credentials/endpoints supplied through the environment.
+The versioned benchmark is `evals/cases.json`. Live results need credentials supplied through the environment.

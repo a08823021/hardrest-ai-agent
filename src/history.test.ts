@@ -10,7 +10,11 @@ function round(n: number) {
       role: 'assistant',
       content: null,
       tool_calls: [
-        { id: `t${n}`, type: 'function', function: { name: 'read_file', arguments: '{"path":"a"}' } }
+        {
+          id: `t${n}`,
+          type: 'function',
+          function: { name: 'read_file', arguments: '{"path":"a"}' }
+        }
       ]
     },
     { role: 'tool', tool_call_id: `t${n}`, name: 'read_file', content: big },
@@ -26,7 +30,7 @@ function buildHistory(rounds: number) {
 
 // A `tool` message is only valid if immediately preceded (in the kept slice) by an
 // assistant message carrying tool_calls — this is the exact invariant that
-// prevents the Venice/OpenAI API 400 on unpaired tool responses.
+// prevents the provider API 400 on unpaired tool responses.
 function hasOrphanedToolMessage(messages: any[]): boolean {
   for (let i = 0; i < messages.length; i++) {
     if (messages[i].role === 'tool') {
@@ -41,7 +45,9 @@ describe('estTokens', () => {
   it('estimates UTF-8 bytes conservatively plus message overhead', () => {
     expect(estTokens({ content: '' })).toBe(6);
     expect(estTokens({ content: 'x'.repeat(400) })).toBe(106);
-    expect(estTokens({ content: '漢'.repeat(100) })).toBeGreaterThan(estTokens({ content: 'x'.repeat(100) }));
+    expect(estTokens({ content: '漢'.repeat(100) })).toBeGreaterThan(
+      estTokens({ content: 'x'.repeat(100) })
+    );
   });
 
   it('counts serialized tool_calls toward the estimate', () => {
@@ -87,9 +93,7 @@ describe('pruneHistory', () => {
     const history = buildHistory(4);
     // Big enough for ~2 rounds plus system, not all 4.
     const out = pruneHistory(history, 500);
-    const keptUserContents = out
-      .filter((m) => m.role === 'user')
-      .map((m) => m.content as string);
+    const keptUserContents = out.filter((m) => m.role === 'user').map((m) => m.content as string);
     expect(keptUserContents.some((c) => c.startsWith('q4'))).toBe(true);
     expect(keptUserContents.some((c) => c.startsWith('q1'))).toBe(false);
   });
@@ -168,7 +172,9 @@ describe('splitForPrune', () => {
     const { kept, evicted } = splitForPrune(messages, 500);
     // Oldest rounds evicted, newest kept, and no phantom system message survives.
     expect(kept.some((m) => m.role === 'system')).toBe(false);
-    expect(kept.some((m) => m.role === 'user' && (m.content as string).startsWith('q4'))).toBe(true);
+    expect(kept.some((m) => m.role === 'user' && (m.content as string).startsWith('q4'))).toBe(
+      true
+    );
     expect(evicted.some((m) => m.role === 'user' && (m.content as string).startsWith('q1'))).toBe(
       true
     );

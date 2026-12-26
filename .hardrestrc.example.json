@@ -1,20 +1,14 @@
 {
-  "_comment": "Copy this file to ~/.hardrestrc.json (applies everywhere) or ./.hardrestrc.json in a project (overrides the home config there). Legacy .opendrc.json files are read only as a migration fallback. HARDREST_API_KEY/HARDREST_MODEL/HARDREST_BASE_URL env vars always win. VENICE_* env vars still work as fallback.",
+  "_comment": "Copy this file to ~/.hardrestrc.json (applies everywhere) or ./.hardrestrc.json in a project (overrides the home config there). Legacy .opendrc.json files are read only as a migration fallback. HARDREST_API_KEY/HARDREST_MODEL/HARDREST_BASE_URL env vars always win.",
   "model": "gpt-6-luna",
   "baseUrl": "https://griphubrouter.web.id/v1",
-  "_baseUrl_comment": "OpenAI-compatible API base. Default is GripHub Router with gpt-6-luna (cheapest up model on 2026-12-26 status). Point at Venice or a local Ollama model if you prefer.",
+  "_baseUrl_comment": "OpenAI-compatible API base. Default is GripHub Router with gpt-6-luna.",
   "posture": "coding",
   "_posture_options": [
     "coding",
     "raw"
   ],
-  "veniceProfile": "opend",
-  "_veniceProfile_options": [
-    "opend",
-    "venice"
-  ],
-  "_veniceProfile_comment": "A/B switch for Venice-hosted models. opend uses only opend's system prompt (current/default behavior). venice also includes Venice's optimized system prompt. VENICE_PROFILE overrides this for clean side-by-side runs.",
-  "_contextTokens_comment": "Omit contextTokens to resolve Venice's current model-specific context window from /models at runtime (recommended). Set a positive integer only when you intentionally want a smaller/manual sliding-window budget.",
+  "_contextTokens_comment": "Omit contextTokens to use the provider default. Set a positive integer only for a manual sliding-window budget.",
   "deliberate": {
     "mode": "auto",
     "promptTokens": 8192,
@@ -36,10 +30,10 @@
   "showUsagePerTurn": false,
   "_showUsagePerTurn_comment": "Print a token-usage line after every turn, in addition to the /usage command.",
   "showThinking": true,
-  "_showThinking_comment": "Render the dimmed 'thinking>' reasoning panel in the terminal. Display-only: the model still produces reasoning regardless (that's veniceParams.disableThinking) \u2014 this just shows or hides it. Toggle at runtime with /thinking.",
+  "_showThinking_comment": "Render the reasoning panel in the terminal. Display-only. Toggle at runtime with /thinking.",
   "extraDenylist": [],
   "_extraDenylist_comment": "Extra regex patterns (as strings) that always require confirmation for run_command, even in bypass mode \u2014 on top of the built-in catastrophic-command list.",
-  "_temperature_comment": "Sampling temperature. OMIT this key entirely to use the provider's default (recommended). If set, it is sent on every request. Can also be set via the VENICE_TEMPERATURE env var.",
+  "_temperature_comment": "Sampling temperature. Omit to use the provider default. Can also be set via HARDREST_TEMPERATURE.",
   "maxIterations": 24,
   "_maxIterations_comment": "Max tool-call rounds the agent runs in a single turn before it stops to avoid an infinite loop.",
   "commandTimeoutMs": 60000,
@@ -52,12 +46,6 @@
   "_sessionRetentionDays_comment": "Delete session files older than this many days at startup. Set 0 to disable automatic retention.",
   "autoSave": true,
   "_autoSave_comment": "Auto-save non-empty interactive sessions on exit. Session files use restrictive permissions and common credential redaction.",
-  "veniceParams": {
-    "disableThinking": false,
-    "stripThinkingResponse": false,
-    "includeVeniceSystemPrompt": false
-  },
-  "_veniceParams_comment": "Venice-only request options (ignored on non-Venice endpoints). disableThinking:false makes the model emit reasoning and stripThinkingResponse:false lets opend preserve/render it. includeVeniceSystemPrompt is kept for backward compatibility; when veniceProfile is explicitly set, the profile controls that flag.",
   "mcpServers": {},
   "_mcpServers_comment": "Stdio MCP servers, e.g. {\"files\": {\"command\": \"npx\", \"args\": [\"-y\", \"@modelcontextprotocol/server-filesystem\", \".\"]}}. MCP tools always ask before they run."
 }

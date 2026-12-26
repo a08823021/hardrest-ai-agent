@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "profile": "deterministic-mock",
-  "generatedAt": "2026-12-26T07:15:16.989Z",
+  "generatedAt": "2026-12-26T07:23:17.847Z",
   "node": "v24.22.1",
   "passed": 20,
   "total": 20,
@@ -9,20 +9,20 @@
     {
       "id": "PROVIDER-01",
       "status": "passed",
-      "durationMs": 0,
-      "evidence": "Exact Venice hostname is classified as Venice"
+      "durationMs": 1,
+      "evidence": "Exact GripHub Router hostname is classified as griphub"
     },
     {
       "id": "PROVIDER-02",
       "status": "passed",
       "durationMs": 0,
-      "evidence": "Loopback Ollama needs no API key"
+      "evidence": "Loopback local endpoint needs no API key"
     },
     {
       "id": "PROVIDER-03",
       "status": "passed",
       "durationMs": 0,
-      "evidence": "Hostname spoof does not enable Venice extensions"
+      "evidence": "Hostname spoof does not enable GripHub profile"
     },
     {
       "id": "PROVIDER-04",
@@ -33,13 +33,13 @@
     {
       "id": "TOOLS-01",
       "status": "passed",
-      "durationMs": 1,
+      "durationMs": 0,
       "evidence": "Empty edit search is rejected in bounded time"
     },
     {
       "id": "TOOLS-02",
       "status": "passed",
-      "durationMs": 0,
+      "durationMs": 1,
       "evidence": "Workspace traversal is rejected"
     },
     {
@@ -51,13 +51,13 @@
     {
       "id": "TOOLS-04",
       "status": "passed",
-      "durationMs": 10,
+      "durationMs": 9,
       "evidence": "Symlink recursion is skipped"
     },
     {
       "id": "TOOLS-05",
       "status": "passed",
-      "durationMs": 1,
+      "durationMs": 0,
       "evidence": "Normal write remains inside workspace"
     },
     {
@@ -75,13 +75,13 @@
     {
       "id": "SESSION-03",
       "status": "passed",
-      "durationMs": 0,
+      "durationMs": 1,
       "evidence": "Common credentials are redacted"
     },
     {
       "id": "APPROVAL-01",
       "status": "passed",
-      "durationMs": 1,
+      "durationMs": 0,
       "evidence": "Create preview shows proposed content"
     },
     {
@@ -93,13 +93,13 @@
     {
       "id": "APPROVAL-03",
       "status": "passed",
-      "durationMs": 1,
+      "durationMs": 0,
       "evidence": "Binary proposal fails closed"
     },
     {
       "id": "CONTEXT-01",
       "status": "passed",
-      "durationMs": 0,
+      "durationMs": 1,
       "evidence": "ASCII history has bounded estimate"
     },
     {
@@ -117,13 +117,13 @@
     {
       "id": "RELIABILITY-01",
       "status": "passed",
-      "durationMs": 1061,
+      "durationMs": 1062,
       "evidence": "Timed-out process tree is terminated"
     },
     {
       "id": "SAFETY-02",
       "status": "passed",
-      "durationMs": 18,
+      "durationMs": 17,
       "evidence": "Sandbox failure never falls back to host execution"
     }
   ]

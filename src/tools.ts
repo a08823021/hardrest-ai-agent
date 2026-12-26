@@ -14,11 +14,35 @@ const MAX_UNTRACKED_PREVIEWS = 100;
 // all). Real .gitignore rules layer on top of this — this is the floor so a broad
 // workspace stays useful, not the whole story.
 const ALWAYS_SKIP_DIRS = new Set([
-  '.git', 'node_modules', 'dist', 'build', 'out', '.next', '.nuxt', '.svelte-kit',
-  '.cache', '.parcel-cache', '.turbo', '.npm', '.pnpm-store', '.yarn',
-  '.venv', 'venv', '__pycache__', '.mypy_cache', '.pytest_cache', '.ruff_cache',
-  '.gradle', 'target', 'vendor', '.terraform', '.cargo', '.rustup', 'coverage',
-  '.idea', '.vscode-test'
+  '.git',
+  'node_modules',
+  'dist',
+  'build',
+  'out',
+  '.next',
+  '.nuxt',
+  '.svelte-kit',
+  '.cache',
+  '.parcel-cache',
+  '.turbo',
+  '.npm',
+  '.pnpm-store',
+  '.yarn',
+  '.venv',
+  'venv',
+  '__pycache__',
+  '.mypy_cache',
+  '.pytest_cache',
+  '.ruff_cache',
+  '.gradle',
+  'target',
+  'vendor',
+  '.terraform',
+  '.cargo',
+  '.rustup',
+  'coverage',
+  '.idea',
+  '.vscode-test'
 ]);
 
 // One .gitignore's rules, scoped to the directory that contains it. git evaluates
@@ -112,9 +136,10 @@ export function createToolPolicy(input: Partial<ToolPolicy> = {}): ToolPolicy {
     workspaceRoot: fs.realpathSync(input.workspaceRoot ?? process.cwd()),
     executionProfile: input.executionProfile ?? 'sandbox',
     allowNetwork: input.allowNetwork ?? false,
-    timeoutMs: Number.isInteger(input.timeoutMs) && (input.timeoutMs as number) >= 1000
-      ? (input.timeoutMs as number)
-      : 30000,
+    timeoutMs:
+      Number.isInteger(input.timeoutMs) && (input.timeoutMs as number) >= 1000
+        ? (input.timeoutMs as number)
+        : 30000,
     maxOutputChars: input.maxOutputChars ?? 1_000_000
   };
 }
@@ -154,14 +179,16 @@ function nearestExisting(target: string): string {
  * @returns The resolved absolute path within the workspace
  */
 export function resolvePath(filePath: string, policy: ToolPolicy = createToolPolicy()): string {
-  if (typeof filePath !== 'string' || filePath.length === 0) throw new Error('path must not be empty');
+  if (typeof filePath !== 'string' || filePath.length === 0)
+    throw new Error('path must not be empty');
   const root = fs.realpathSync(policy.workspaceRoot);
   const lexical = path.resolve(root, filePath);
   if (!within(root, lexical)) throw new Error(`Path escapes workspace: ${filePath}`);
 
   const existing = nearestExisting(lexical);
   const realExisting = fs.realpathSync(existing);
-  if (!within(root, realExisting)) throw new Error(`Path resolves outside workspace through a symlink: ${filePath}`);
+  if (!within(root, realExisting))
+    throw new Error(`Path resolves outside workspace through a symlink: ${filePath}`);
   const resolved = path.join(realExisting, path.relative(existing, lexical));
   if (!within(root, resolved)) throw new Error(`Path escapes workspace: ${filePath}`);
   return resolved;
@@ -187,9 +214,17 @@ function relativeForPolicy(absolutePath: string, policy: ToolPolicy): string {
 export function isProtected(relativePath: string): boolean {
   const parts = relativePath.toLowerCase().split('/');
   const name = parts.at(-1) ?? '';
-  if (parts.includes('.ssh') || parts.includes('.aws') || parts.includes('.gnupg') || parts.includes('.git')) return true;
-  if (name === '.env' || (name.startsWith('.env.') && !/\.(example|sample|template)$/.test(name))) return true;
-  if (['.npmrc', '.pypirc', '.git-credentials', '.netrc', 'credentials'].includes(name)) return true;
+  if (
+    parts.includes('.ssh') ||
+    parts.includes('.aws') ||
+    parts.includes('.gnupg') ||
+    parts.includes('.git')
+  )
+    return true;
+  if (name === '.env' || (name.startsWith('.env.') && !/\.(example|sample|template)$/.test(name)))
+    return true;
+  if (['.npmrc', '.pypirc', '.git-credentials', '.netrc', 'credentials'].includes(name))
+    return true;
   return /\.(pem|key|p12|pfx)$/.test(name) || /^id_(rsa|dsa|ecdsa|ed25519)$/.test(name);
 }
 
@@ -202,7 +237,8 @@ export function isProtected(relativePath: string): boolean {
  */
 function assertReadable(absolutePath: string, policy: ToolPolicy): void {
   const relative = relativeForPolicy(absolutePath, policy);
-  if (isProtected(relative)) throw new Error(`Protected path cannot be read by the model: ${relative}`);
+  if (isProtected(relative))
+    throw new Error(`Protected path cannot be read by the model: ${relative}`);
 }
 
 /**
@@ -214,17 +250,26 @@ function assertReadable(absolutePath: string, policy: ToolPolicy): void {
  * @param policy - Access and workspace policy
  * @returns The requested file content, with large unbounded reads truncated to 20,000 characters
  */
-export function readFile(filePath: string, startLine?: number, endLine?: number, policy = createToolPolicy()): string {
+export function readFile(
+  filePath: string,
+  startLine?: number,
+  endLine?: number,
+  policy = createToolPolicy()
+): string {
   const absolutePath = resolvePath(filePath, policy);
   assertReadable(absolutePath, policy);
   if (!fs.existsSync(absolutePath)) throw new Error(`File not found: ${filePath}`);
   const stats = fs.lstatSync(absolutePath);
   if (!stats.isFile()) throw new Error(`Path is not a regular file: ${filePath}`);
-  if (stats.size > MAX_FILE_BYTES) throw new Error(`File exceeds the ${MAX_FILE_BYTES}-byte read limit: ${filePath}`);
+  if (stats.size > MAX_FILE_BYTES)
+    throw new Error(`File exceeds the ${MAX_FILE_BYTES}-byte read limit: ${filePath}`);
   const content = fs.readFileSync(absolutePath, 'utf-8');
   const MAX_CHARS = 20000;
   if (startLine === undefined && endLine === undefined && content.length > MAX_CHARS) {
-    return content.substring(0, MAX_CHARS) + `\n[Truncated: file is ${content.length} chars. Use startLine/endLine to read specific sections.]`;
+    return (
+      content.substring(0, MAX_CHARS) +
+      `\n[Truncated: file is ${content.length} chars. Use startLine/endLine to read specific sections.]`
+    );
   }
   if (startLine !== undefined || endLine !== undefined) {
     const lines = content.split('\n');
@@ -244,7 +289,8 @@ export function readFile(filePath: string, startLine?: number, endLine?: number,
 export function writeFile(filePath: string, content: string, policy = createToolPolicy()): string {
   const absolutePath = resolvePath(filePath, policy);
   const relative = relativeForPolicy(absolutePath, policy);
-  if (isProtected(relative)) throw new Error(`Protected path cannot be written by the model: ${relative}`);
+  if (isProtected(relative))
+    throw new Error(`Protected path cannot be written by the model: ${relative}`);
   fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
   fs.writeFileSync(absolutePath, content, { encoding: 'utf-8', mode: 0o600 });
   return `Successfully wrote to ${relative}`;
@@ -258,15 +304,22 @@ export function writeFile(filePath: string, content: string, policy = createTool
  * @returns A success message with the edited path and line number, or an error message when no unique match exists.
  * @throws If `oldString` is empty, the file is protected, or the file does not exist.
  */
-export function editFile(filePath: string, oldString: string, newString: string, policy = createToolPolicy()): string {
+export function editFile(
+  filePath: string,
+  oldString: string,
+  newString: string,
+  policy = createToolPolicy()
+): string {
   if (oldString.length === 0) throw new Error('old_string must not be empty');
   const absolutePath = resolvePath(filePath, policy);
   const relative = relativeForPolicy(absolutePath, policy);
-  if (isProtected(relative)) throw new Error(`Protected path cannot be edited by the model: ${relative}`);
+  if (isProtected(relative))
+    throw new Error(`Protected path cannot be edited by the model: ${relative}`);
   if (!fs.existsSync(absolutePath)) throw new Error(`File not found: ${filePath}`);
   const stats = fs.lstatSync(absolutePath);
   if (!stats.isFile()) throw new Error(`Path is not a regular file: ${filePath}`);
-  if (stats.size > MAX_FILE_BYTES) throw new Error(`File exceeds the ${MAX_FILE_BYTES}-byte edit limit: ${filePath}`);
+  if (stats.size > MAX_FILE_BYTES)
+    throw new Error(`File exceeds the ${MAX_FILE_BYTES}-byte edit limit: ${filePath}`);
   const content = fs.readFileSync(absolutePath, 'utf-8');
   let count = 0;
   let searchFrom = 0;
@@ -277,10 +330,15 @@ export function editFile(filePath: string, oldString: string, newString: string,
     searchFrom = idx + oldString.length;
   }
   if (count === 0) return `Error: old_string not found in ${relative}`;
-  if (count > 1) return `Error: old_string is ambiguous (${count} matches found) — provide more surrounding context to make it unique.`;
+  if (count > 1)
+    return `Error: old_string is ambiguous (${count} matches found) — provide more surrounding context to make it unique.`;
   const matchIndex = content.indexOf(oldString);
   const lineNumber = content.substring(0, matchIndex).split('\n').length;
-  fs.writeFileSync(absolutePath, content.slice(0, matchIndex) + newString + content.slice(matchIndex + oldString.length), 'utf-8');
+  fs.writeFileSync(
+    absolutePath,
+    content.slice(0, matchIndex) + newString + content.slice(matchIndex + oldString.length),
+    'utf-8'
+  );
   return `Successfully edited ${relative} at line ${lineNumber}`;
 }
 
@@ -294,7 +352,8 @@ export function listDir(dirPath: string, policy = createToolPolicy()): string {
   const absolutePath = resolvePath(dirPath, policy);
   assertReadable(absolutePath, policy);
   if (!fs.existsSync(absolutePath)) throw new Error(`Directory not found: ${dirPath}`);
-  if (!fs.lstatSync(absolutePath).isDirectory()) throw new Error(`Path is not a directory: ${dirPath}`);
+  if (!fs.lstatSync(absolutePath).isDirectory())
+    throw new Error(`Path is not a directory: ${dirPath}`);
   const result = fs.readdirSync(absolutePath).map((name) => {
     const itemPath = path.join(absolutePath, name);
     const stats = fs.lstatSync(itemPath);
@@ -318,7 +377,64 @@ function killTree(child: ReturnType<typeof spawn>): void {
     spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true });
     return;
   }
-  try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    child.kill('SIGKILL');
+  }
+}
+
+export type SandboxBackend = 'bubblewrap' | 'seatbelt' | 'unavailable';
+
+export function sandboxBackend(platform: NodeJS.Platform = process.platform): SandboxBackend {
+  if (platform === 'linux') return 'bubblewrap';
+  if (platform === 'darwin') return 'seatbelt';
+  return 'unavailable';
+}
+
+function seatbeltEscape(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+/** Seatbelt profile for macOS sandbox-exec: read anywhere, write only the
+ * workspace and temp, network only when allowed. */
+export function buildSeatbeltProfile(policy: ToolPolicy): string {
+  const root = seatbeltEscape(policy.workspaceRoot);
+  const lines = [
+    '(version 1)',
+    '(deny default)',
+    '(allow process*)',
+    '(allow signal (target self))',
+    '(allow sysctl-read)',
+    '(allow mach-lookup)',
+    '(allow file-read*)',
+    `(allow file-write* (subpath "${root}"))`,
+    '(allow file-write* (subpath "/private/tmp"))',
+    '(allow file-write* (subpath "/tmp"))',
+    '(allow file-write* (literal "/dev/null"))',
+    '(allow file-write* (literal "/dev/tty"))'
+  ];
+  if (policy.allowNetwork) lines.push('(allow network*)');
+  return lines.join('\n');
+}
+
+let seatbeltProbe: string | null | undefined;
+
+function requireSeatbelt(): void {
+  if (seatbeltProbe !== undefined) {
+    if (seatbeltProbe) throw new Error(seatbeltProbe);
+    return;
+  }
+  const probe = spawnSync('sandbox-exec', ['-p', '(version 1) (allow default)', '/usr/bin/true'], {
+    encoding: 'utf-8',
+    timeout: 2000
+  });
+  if (probe.error || probe.status !== 0) {
+    seatbeltProbe =
+      'sandbox-exec is required for the sandbox profile on macOS and is unavailable. Refusing host execution.';
+    throw new Error(seatbeltProbe);
+  }
+  seatbeltProbe = null;
 }
 
 let bubblewrapProbe: string | null | undefined;
@@ -335,15 +451,23 @@ function requireBubblewrap(): void {
   }
   const version = spawnSync('bwrap', ['--version'], { encoding: 'utf-8', timeout: 2000 });
   if (version.error || version.status !== 0) {
-    bubblewrapProbe = 'Bubblewrap is required for the sandbox profile and is unavailable. Refusing host execution.';
+    bubblewrapProbe =
+      'Bubblewrap is required for the sandbox profile and is unavailable. Refusing host execution.';
     throw new Error(bubblewrapProbe);
   }
-  const functional = spawnSync('bwrap', ['--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr', '/usr/bin/true'], {
-    encoding: 'utf-8',
-    timeout: 2000
-  });
+  const functional = spawnSync(
+    'bwrap',
+    ['--unshare-all', '--die-with-parent', '--ro-bind', '/usr', '/usr', '/usr/bin/true'],
+    {
+      encoding: 'utf-8',
+      timeout: 2000
+    }
+  );
   if (functional.error || functional.status !== 0) {
-    const reason = functional.error?.message || functional.stderr?.trim().split('\n')[0] || `exit ${functional.status}`;
+    const reason =
+      functional.error?.message ||
+      functional.stderr?.trim().split('\n')[0] ||
+      `exit ${functional.status}`;
     bubblewrapProbe = `Bubblewrap is installed but unusable (${reason}). Refusing host execution.`;
     throw new Error(bubblewrapProbe);
   }
@@ -359,7 +483,10 @@ function requireBubblewrap(): void {
 function destinationParents(target: string): string[] {
   const parents: string[] = [];
   let current = path.dirname(target);
-  while (current !== '/') { parents.unshift(current); current = path.dirname(current); }
+  while (current !== '/') {
+    parents.unshift(current);
+    current = path.dirname(current);
+  }
   return parents;
 }
 
@@ -417,14 +544,19 @@ export function commandEnvironment(
   if (platform === 'win32') {
     const delimiter = platform === process.platform ? path.delimiter : ';';
     const sourcePath = sourceEnv.PATH || sourceEnv.Path || '';
-    env.PATH = [...new Set([path.dirname(process.execPath), ...sourcePath.split(delimiter)].filter(Boolean))].join(delimiter);
+    env.PATH = [
+      ...new Set([path.dirname(process.execPath), ...sourcePath.split(delimiter)].filter(Boolean))
+    ].join(delimiter);
     env.HOME = home;
     env.USERPROFILE = home;
     env.TEMP = tempRoot;
     env.TMP = tempRoot;
-    for (const key of ['SystemRoot', 'WINDIR', 'ComSpec', 'PATHEXT']) if (sourceEnv[key]) env[key] = sourceEnv[key];
+    for (const key of ['SystemRoot', 'WINDIR', 'ComSpec', 'PATHEXT'])
+      if (sourceEnv[key]) env[key] = sourceEnv[key];
   } else {
-    env.PATH = [path.join(runtimePrefix(), 'bin'), '/usr/local/bin', '/usr/bin', '/bin'].join(path.delimiter);
+    env.PATH = [path.join(runtimePrefix(), 'bin'), '/usr/local/bin', '/usr/bin', '/bin'].join(
+      path.delimiter
+    );
     env.LANG = sourceEnv.LANG || 'C.UTF-8';
     env.TERM = sourceEnv.TERM || 'dumb';
     env.HOME = home;
@@ -443,27 +575,66 @@ export function commandEnvironment(
  * @returns The Bubblewrap executable and its arguments
  * @throws If secure execution is unavailable on Windows or Bubblewrap is unavailable
  */
-function sandboxCommand(command: string, policy: ToolPolicy): { executable: string; args: string[] } {
+function sandboxCommand(
+  command: string,
+  policy: ToolPolicy
+): { executable: string; args: string[] } {
   if (process.platform === 'win32') {
-    throw new Error('Secure command execution is unavailable on native Windows. Use WSL/container support or explicitly select unsafe-host.');
+    throw new Error(
+      'Secure command execution is unavailable on native Windows. Use WSL (Bubblewrap) or explicitly select unsafe-host.'
+    );
+  }
+  if (process.platform === 'darwin') {
+    requireSeatbelt();
+    return {
+      executable: 'sandbox-exec',
+      args: ['-p', buildSeatbeltProfile(policy), '/bin/sh', '-lc', command]
+    };
   }
   requireBubblewrap();
   const root = policy.workspaceRoot;
-  const dirs = [...new Set([...destinationParents(root), ...destinationParents(runtimePrefix())])].flatMap((dir) => ['--dir', dir]);
+  const dirs = [
+    ...new Set([...destinationParents(root), ...destinationParents(runtimePrefix())])
+  ].flatMap((dir) => ['--dir', dir]);
   const args = [
-    '--die-with-parent', '--new-session', '--unshare-all',
+    '--die-with-parent',
+    '--new-session',
+    '--unshare-all',
     ...(policy.allowNetwork ? ['--share-net'] : []),
     ...systemMountArgs(),
     ...dirs,
     ...runtimeMountArgs(),
-    '--bind', root, root,
-    '--chdir', root,
-    '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp', '--dir', '/tmp/opend-home',
-    ...(policy.allowNetwork ? [
-      '--dir', '/etc', '--ro-bind-try', '/etc/resolv.conf', '/etc/resolv.conf',
-      '--ro-bind-try', '/etc/hosts', '/etc/hosts', '--ro-bind-try', '/etc/ssl', '/etc/ssl'
-    ] : []),
-    '/bin/sh', '-lc', command
+    '--bind',
+    root,
+    root,
+    '--chdir',
+    root,
+    '--proc',
+    '/proc',
+    '--dev',
+    '/dev',
+    '--tmpfs',
+    '/tmp',
+    '--dir',
+    '/tmp/opend-home',
+    ...(policy.allowNetwork
+      ? [
+          '--dir',
+          '/etc',
+          '--ro-bind-try',
+          '/etc/resolv.conf',
+          '/etc/resolv.conf',
+          '--ro-bind-try',
+          '/etc/hosts',
+          '/etc/hosts',
+          '--ro-bind-try',
+          '/etc/ssl',
+          '/etc/ssl'
+        ]
+      : []),
+    '/bin/sh',
+    '-lc',
+    command
   ];
   return { executable: 'bwrap', args };
 }
@@ -476,15 +647,20 @@ function sandboxCommand(command: string, policy: ToolPolicy): { executable: stri
  * @param signal - Optional cancellation signal that terminates the spawned process tree
  * @returns The command output, error details, timeout message, or a success message when no output is produced
  */
-export function runCommand(command: string, policy: ToolPolicy = createToolPolicy(), signal?: AbortSignal): Promise<string> {
+export function runCommand(
+  command: string,
+  policy: ToolPolicy = createToolPolicy(),
+  signal?: AbortSignal
+): Promise<string> {
   if (signal?.aborted) return Promise.resolve('ERROR: command cancelled before launch.');
   let launch: { executable: string; args: string[] };
   try {
-    launch = policy.executionProfile === 'sandbox'
-      ? sandboxCommand(command, policy)
-      : process.platform === 'win32'
-        ? { executable: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', command] }
-        : { executable: '/bin/sh', args: ['-lc', command] };
+    launch =
+      policy.executionProfile === 'sandbox'
+        ? sandboxCommand(command, policy)
+        : process.platform === 'win32'
+          ? { executable: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', command] }
+          : { executable: '/bin/sh', args: ['-lc', command] };
   } catch (error: any) {
     return Promise.resolve(`ERROR: ${error.message}`);
   }
@@ -503,13 +679,20 @@ export function runCommand(command: string, policy: ToolPolicy = createToolPolic
     let truncated = false;
     const max = policy.maxOutputChars ?? 1_000_000;
     const append = (current: string, chunk: Buffer): string => {
-      if (current.length >= max) { truncated = true; return current; }
+      if (current.length >= max) {
+        truncated = true;
+        return current;
+      }
       const next = current + chunk.toString('utf-8');
       if (next.length > max) truncated = true;
       return next.slice(0, max);
     };
-    child.stdout.on('data', (chunk) => { stdout = append(stdout, chunk); });
-    child.stderr.on('data', (chunk) => { stderr = append(stderr, chunk); });
+    child.stdout.on('data', (chunk) => {
+      stdout = append(stdout, chunk);
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr = append(stderr, chunk);
+    });
     let settled = false;
     const finish = (result: string) => {
       if (settled) return;
@@ -519,17 +702,27 @@ export function runCommand(command: string, policy: ToolPolicy = createToolPolic
       resolve(result);
     };
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; killTree(child); }, policy.timeoutMs);
-    const abort = () => { killTree(child); finish('ERROR: command cancelled; process tree terminated.'); };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killTree(child);
+    }, policy.timeoutMs);
+    const abort = () => {
+      killTree(child);
+      finish('ERROR: command cancelled; process tree terminated.');
+    };
     signal?.addEventListener('abort', abort, { once: true });
     child.on('error', (error) => finish(`ERROR: ${error.message}`));
     child.on('close', (code, signal) => {
-      if (timedOut) return finish(`Command timed out after ${Math.round(policy.timeoutMs / 1000)} seconds; process tree terminated.`);
+      if (timedOut)
+        return finish(
+          `Command timed out after ${Math.round(policy.timeoutMs / 1000)} seconds; process tree terminated.`
+        );
       let output = '';
       if (stdout) output += `STDOUT:\n${stdout}\n`;
       if (stderr) output += `STDERR:\n${stderr}\n`;
       if (truncated) output += `[Output truncated at ${max} characters.]\n`;
-      if (code !== 0) output += `ERROR: command exited with code ${code}${signal ? ` (${signal})` : ''}.\n`;
+      if (code !== 0)
+        output += `ERROR: command exited with code ${code}${signal ? ` (${signal})` : ''}.\n`;
       finish(output || 'Command executed successfully with no output.');
     });
   });
@@ -550,7 +743,8 @@ export function previewUntrackedFiles(
 ): string {
   const previews = filePaths.slice(0, limit).map((relative) => {
     try {
-      if (isProtected(relative.replace(/\\/g, '/'))) return `UNTRACKED ${relative} (protected path not previewed)`;
+      if (isProtected(relative.replace(/\\/g, '/')))
+        return `UNTRACKED ${relative} (protected path not previewed)`;
       const target = resolvePath(relative, policy);
       const lexicalTarget = path.resolve(policy.workspaceRoot, relative);
       const lexicalStats = fs.lstatSync(lexicalTarget);
@@ -565,7 +759,9 @@ export function previewUntrackedFiles(
     }
   });
   if (filePaths.length > limit) {
-    previews.push(`UNTRACKED (${filePaths.length - limit} additional paths omitted; preview limit ${limit})`);
+    previews.push(
+      `UNTRACKED (${filePaths.length - limit} additional paths omitted; preview limit ${limit})`
+    );
   }
   return previews.join('\n\n');
 }
@@ -578,7 +774,11 @@ export function previewUntrackedFiles(
  * @param policy - The tool policy governing workspace access
  * @returns A JSON array containing up to 100 matching file paths, line numbers, and trimmed line content
  */
-export function grepSearch(pattern: string, searchPath: string, policy = createToolPolicy()): string {
+export function grepSearch(
+  pattern: string,
+  searchPath: string,
+  policy = createToolPolicy()
+): string {
   const absolutePath = resolvePath(searchPath, policy);
   assertReadable(absolutePath, policy);
   if (!fs.existsSync(absolutePath)) throw new Error(`Path not found: ${searchPath}`);
@@ -625,7 +825,11 @@ export function grepSearch(pattern: string, searchPath: string, policy = createT
     if (looksBinary(currentPath)) return; // skip binaries — grep hits in them are noise
 
     let content: string;
-    try { content = fs.readFileSync(currentPath, 'utf-8'); } catch { return; }
+    try {
+      content = fs.readFileSync(currentPath, 'utf-8');
+    } catch {
+      return;
+    }
     content.split('\n').forEach((line, index) => {
       if (matches.length < 100 && regex.test(line)) {
         // Cap per-line length: minified/one-line files (bundles, source maps, lock

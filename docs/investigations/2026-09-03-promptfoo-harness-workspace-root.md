@@ -14,7 +14,7 @@ createToolPolicy({ workspace, allowNetwork: false, timeoutMs: 5_000 })
 
 `createToolPolicy()` accepts `workspaceRoot`, not `workspace`. Unknown properties are ignored at runtime because this is an `.mjs` harness, not TypeScript-checked source. As a result, `workspaceRoot` fell back to `process.cwd()`.
 
-The harness also passed a top-level `workspace` property to `new VeniceAgent(...)`, but `AgentConfig` has no `workspace` field. That property was likewise ignored.
+The harness also passed a top-level `workspace` property to `new HardrestAgent(...)`, but `AgentConfig` has no `workspace` field. That property was likewise ignored.
 
 ## Why this mattered
 
@@ -37,7 +37,7 @@ Original `evals/promptfoo/agent-harness.mjs`:
 ```js
 const workspace = path.join(__dirname, 'fixture');
 
-const agent = new VeniceAgent({
+const agent = new HardrestAgent({
   // ...
   workspace,
   // ...
@@ -77,7 +77,7 @@ The fix does more than rename the field:
 1. `createPromptfooToolPolicy()` resolves the fixture path and passes it as `workspaceRoot`.
 2. `executionProfile: 'sandbox'` and `allowNetwork: false` are explicit.
 3. Startup fails closed if the resolved workspace root, sandbox profile, or network policy is not what the harness expects.
-4. The ignored top-level `workspace` option was removed from `VeniceAgent`.
+4. The ignored top-level `workspace` option was removed from `HardrestAgent`.
 5. Harness responses expose `workspaceRoot`, `executionProfile`, and `allowNetwork` for auditability.
 6. `evals/promptfoo/harness-policy.test.mjs` verifies the fixture root, sandbox profile, disabled network, and timeout.
 7. The original evaluation README/findings were corrected so historical results are not overstated.

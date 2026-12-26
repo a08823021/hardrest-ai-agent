@@ -25,9 +25,9 @@ export const CATASTROPHIC: RegExp[] = [
   new RegExp(String.raw`\bcp\s.*\s${DEVICE}\S*\s*$`, 'i'),
   // `>|` is bash's noclobber override; it is a redirect, not a pipe.
   new RegExp(String.raw`>\|?\s*${DEVICE}`, 'i'),
-  /:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;/,          // fork bomb
-  /\bformat\b\s+[a-z]:/i,                           // Windows format C:
-  /\bdel\b.*\/[sqf]/i,                              // Windows recursive/force delete
+  /:\(\)\s*\{\s*:\s*\|\s*:\s*&\s*\}\s*;/, // fork bomb
+  /\bformat\b\s+[a-z]:/i, // Windows format C:
+  /\bdel\b.*\/[sqf]/i, // Windows recursive/force delete
   /\b(shutdown|reboot|halt|poweroff)\b/i
 ];
 
@@ -53,7 +53,7 @@ export function normalizeSegments(command: string): string[] {
   // "/dev/sda" still match as the operands they are.
   const closeQuote = (): string => {
     if (/\s/.test(quoted)) return '_';
-    if (quote === "'") return quoted;           // single quotes suppress expansion
+    if (quote === "'") return quoted; // single quotes suppress expansion
     return quoted.replace(homeVar, '~');
   };
 
@@ -61,15 +61,27 @@ export function normalizeSegments(command: string): string[] {
     const ch = command[i];
 
     if (quote) {
-      if (ch === quote) { current += closeQuote(); quoted = ''; quote = null; continue; }
+      if (ch === quote) {
+        current += closeQuote();
+        quoted = '';
+        quote = null;
+        continue;
+      }
       quoted += ch === '~' ? '_' : ch;
       continue;
     }
 
-    if (ch === '"' || ch === "'") { quote = ch; quoted = ''; continue; }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      quoted = '';
+      continue;
+    }
 
     // `>|` overrides noclobber: the bar belongs to the redirect, not to a pipe.
-    if (ch === '|' && current.endsWith('>')) { current += ch; continue; }
+    if (ch === '|' && current.endsWith('>')) {
+      current += ch;
+      continue;
+    }
 
     if (ch === ';' || ch === '\n' || ch === '|' || ch === '&') {
       if ((ch === '|' || ch === '&') && command[i + 1] === ch) i++;
@@ -80,20 +92,30 @@ export function normalizeSegments(command: string): string[] {
 
     if (ch === '$') {
       const match = homeVar.exec(command.slice(i));
-      if (match) { current += '~'; i += match[0].length - 1; continue; }
+      if (match) {
+        current += '~';
+        i += match[0].length - 1;
+        continue;
+      }
     }
 
     current += ch;
   }
 
-  if (quote) current += closeQuote();   // unterminated quote: treat as closed
+  if (quote) current += closeQuote(); // unterminated quote: treat as closed
   segments.push(current);
   return segments.filter((segment) => segment.trim().length > 0);
 }
 
 // Git global options that take their operand as a separate token.
 const GIT_OPTIONS_WITH_OPERAND = new Set([
-  '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--super-prefix'
+  '-C',
+  '-c',
+  '--git-dir',
+  '--work-tree',
+  '--namespace',
+  '--config-env',
+  '--super-prefix'
 ]);
 
 // `git clean` removes untracked files only when a force flag is present AND no
@@ -111,8 +133,14 @@ export function isForcedGitClean(segment: string): boolean {
 
   for (i++; i < tokens.length && tokens[i] !== 'clean'; ) {
     const token = tokens[i];
-    if (GIT_OPTIONS_WITH_OPERAND.has(token)) { i += 2; continue; }
-    if (token.startsWith('-')) { i += 1; continue; }
+    if (GIT_OPTIONS_WITH_OPERAND.has(token)) {
+      i += 2;
+      continue;
+    }
+    if (token.startsWith('-')) {
+      i += 1;
+      continue;
+    }
     return false; // a bare word before `clean` means this is another subcommand
   }
   if (tokens[i] !== 'clean') return false;
@@ -122,8 +150,14 @@ export function isForcedGitClean(segment: string): boolean {
   for (i++; i < tokens.length; i++) {
     const token = tokens[i];
     if (token === '--') break; // everything after this is a pathspec
-    if (token === '--force') { force = true; continue; }
-    if (token === '--dry-run') { dryRun = true; continue; }
+    if (token === '--force') {
+      force = true;
+      continue;
+    }
+    if (token === '--dry-run') {
+      dryRun = true;
+      continue;
+    }
     if (token.startsWith('--')) continue;
     if (/^-[a-z]+$/i.test(token)) {
       if (token.includes('f')) force = true;
@@ -151,11 +185,7 @@ export function compileExtraDenylist(sources: string[]): RegExp[] {
   return out;
 }
 
-export function isCatastrophic(
-  name: string,
-  args: any,
-  extra: RegExp[] = []
-): boolean {
+export function isCatastrophic(name: string, args: any, extra: RegExp[] = []): boolean {
   if (name !== 'run_command' || !args?.command) return false;
   const command = String(args.command);
   // The raw line is still checked alongside the segments: some patterns (the

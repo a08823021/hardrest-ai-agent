@@ -39,7 +39,9 @@ function text(
   if (typeof value !== 'string') throw new Error(`${key} must be a string`);
   if (!options.allowEmpty && value.length === 0) throw new Error(`${key} must not be empty`);
   if (value.length > (options.max ?? MAX_PATH)) {
-    throw new Error(`${key} exceeds the ${(options.max ?? MAX_PATH).toLocaleString()} character limit`);
+    throw new Error(
+      `${key} exceeds the ${(options.max ?? MAX_PATH).toLocaleString()} character limit`
+    );
   }
   return value;
 }
@@ -74,11 +76,18 @@ export function validateToolCall(name: string, raw: unknown): ValidatedToolCall 
     case 'read_file': {
       const startLine = line(args, 'startLine');
       const endLine = line(args, 'endLine');
-      if (startLine && endLine && startLine > endLine) throw new Error('startLine must not exceed endLine');
+      if (startLine && endLine && startLine > endLine)
+        throw new Error('startLine must not exceed endLine');
       return { name, args: { path: text(args, 'path'), startLine, endLine } };
     }
     case 'write_file':
-      return { name, args: { path: text(args, 'path'), content: text(args, 'content', { allowEmpty: true, max: MAX_CONTENT }) } };
+      return {
+        name,
+        args: {
+          path: text(args, 'path'),
+          content: text(args, 'content', { allowEmpty: true, max: MAX_CONTENT })
+        }
+      };
     case 'edit_file':
       return {
         name,
@@ -93,7 +102,10 @@ export function validateToolCall(name: string, raw: unknown): ValidatedToolCall 
     case 'run_command':
       return { name, args: { command: text(args, 'command', { max: MAX_COMMAND }) } };
     case 'grep_search':
-      return { name, args: { pattern: text(args, 'pattern', { max: MAX_PATTERN }), path: text(args, 'path') } };
+      return {
+        name,
+        args: { pattern: text(args, 'pattern', { max: MAX_PATTERN }), path: text(args, 'path') }
+      };
     case 'spawn_subagent':
       return { name, args: { task: text(args, 'task', { max: 8000 }) } };
     default:

@@ -46,22 +46,48 @@ export function buildApprovalPreview(name: string, args: any, policy: ToolPolicy
   const target = resolvePath(args.path, policy);
   const exists = fs.existsSync(target);
   if (exists && fs.statSync(target).size > MAX_PREVIEW_CHARS) {
-    return { safe: false, operation: name === 'edit_file' ? 'edit' : 'overwrite', text: 'Refusing approval: existing target is binary or too large for a bounded preview.' };
+    return {
+      safe: false,
+      operation: name === 'edit_file' ? 'edit' : 'overwrite',
+      text: 'Refusing approval: existing target is binary or too large for a bounded preview.'
+    };
   }
   const current = exists ? fs.readFileSync(target, 'utf-8') : '';
   if (current.length > MAX_PREVIEW_CHARS || binary(current)) {
-    return { safe: false, operation: name === 'edit_file' ? 'edit' : 'overwrite', text: 'Refusing approval: existing target is binary or too large for a bounded preview.' };
+    return {
+      safe: false,
+      operation: name === 'edit_file' ? 'edit' : 'overwrite',
+      text: 'Refusing approval: existing target is binary or too large for a bounded preview.'
+    };
   }
   if (name === 'edit_file') {
-    if (binary(args.old_string) || binary(args.new_string) || args.old_string.length + args.new_string.length > MAX_PREVIEW_CHARS) {
-      return { safe: false, operation: 'edit', text: 'Refusing approval: proposed edit is binary or too large for a bounded preview.' };
+    if (
+      binary(args.old_string) ||
+      binary(args.new_string) ||
+      args.old_string.length + args.new_string.length > MAX_PREVIEW_CHARS
+    ) {
+      return {
+        safe: false,
+        operation: 'edit',
+        text: 'Refusing approval: proposed edit is binary or too large for a bounded preview.'
+      };
     }
-    return { safe: true, operation: 'edit', text: `${lines('-', args.old_string, 60)}\n${lines('+', args.new_string, 60)}` };
+    return {
+      safe: true,
+      operation: 'edit',
+      text: `${lines('-', args.old_string, 60)}\n${lines('+', args.new_string, 60)}`
+    };
   }
   if (binary(args.content) || args.content.length > MAX_PREVIEW_CHARS) {
-    return { safe: false, operation: exists ? 'overwrite' : 'create', text: 'Refusing approval: proposed content is binary or too large for a bounded preview.' };
+    return {
+      safe: false,
+      operation: exists ? 'overwrite' : 'create',
+      text: 'Refusing approval: proposed content is binary or too large for a bounded preview.'
+    };
   }
   const operation = exists ? 'overwrite' : 'create';
-  const text = exists ? `${lines('-', current, 50)}\n${lines('+', args.content, 50)}` : lines('+', args.content, 100);
+  const text = exists
+    ? `${lines('-', current, 50)}\n${lines('+', args.content, 50)}`
+    : lines('+', args.content, 100);
   return { safe: true, operation, text };
 }

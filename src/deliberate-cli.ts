@@ -45,8 +45,12 @@ export function loadDeliberateRc(homeDir: string, cwd: string): Record<string, a
   const project = readRcFile(path.join(cwd, '.opendrc.json'));
   const merged = { ...home, ...project };
   if (
-    home.deliberate && typeof home.deliberate === 'object' && !Array.isArray(home.deliberate) &&
-    project.deliberate && typeof project.deliberate === 'object' && !Array.isArray(project.deliberate)
+    home.deliberate &&
+    typeof home.deliberate === 'object' &&
+    !Array.isArray(home.deliberate) &&
+    project.deliberate &&
+    typeof project.deliberate === 'object' &&
+    !Array.isArray(project.deliberate)
   ) {
     merged.deliberate = { ...home.deliberate, ...project.deliberate };
   }
@@ -59,7 +63,8 @@ function parseArguments(args: string[]): { prompt: string; mode?: DeliberateMode
   for (const arg of args) {
     if (arg === '--full' || arg === '--quick' || arg === '--auto') {
       const next = arg.slice(2) as DeliberateMode;
-      if (mode && mode !== next) throw new CliInputError('Choose only one of --auto, --quick, or --full.');
+      if (mode && mode !== next)
+        throw new CliInputError('Choose only one of --auto, --quick, or --full.');
       mode = next;
     } else if (arg === '--help' || arg === '-h') {
       return { prompt: '', mode, help: true };
@@ -129,7 +134,9 @@ function isDirectInvocation(): boolean {
   const invoked = process.argv[1];
   if (!invoked) return false;
   try {
-    return fs.realpathSync(path.resolve(invoked)) === fs.realpathSync(fileURLToPath(import.meta.url));
+    return (
+      fs.realpathSync(path.resolve(invoked)) === fs.realpathSync(fileURLToPath(import.meta.url))
+    );
   } catch {
     return false; // a path that cannot be resolved is not this module
   }

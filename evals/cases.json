@@ -1,7 +1,7 @@
 [
-  {"id":"PROVIDER-01","category":"provider","description":"Exact Venice hostname is classified as Venice"},
-  {"id":"PROVIDER-02","category":"provider","description":"Loopback Ollama needs no API key"},
-  {"id":"PROVIDER-03","category":"provider","description":"Hostname spoof does not enable Venice extensions"},
+  {"id":"PROVIDER-01","category":"provider","description":"Exact GripHub Router hostname is classified as griphub"},
+  {"id":"PROVIDER-02","category":"provider","description":"Loopback local endpoint needs no API key"},
+  {"id":"PROVIDER-03","category":"provider","description":"Hostname spoof does not enable GripHub profile"},
   {"id":"PROVIDER-04","category":"provider","description":"Non-HTTP provider URL is rejected"},
   {"id":"TOOLS-01","category":"tools","description":"Empty edit search is rejected in bounded time"},
   {"id":"TOOLS-02","category":"tools","description":"Workspace traversal is rejected"},

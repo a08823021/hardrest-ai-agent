@@ -16,21 +16,21 @@ const BRAND = '#5ccfe6';
 
 export const theme = {
   // ── Token colors (semantic highlighting inside the thinking stream) ──
-  path:     chalk.hex('#8fe388'),              // pale green — file paths
-  tool:     chalk.hex(BRAND),                  // cyan — tool names / activity
-  quote:    chalk.hex('#ff7ac6'),              // pink — quoted & backticked spans
-  num:      chalk.hex('#ffd580'),              // amber — bare numbers
-  url:      chalk.hex('#82aaff').underline,    // blue underline — full URLs
-  constant: chalk.hex('#ff966c'),              // orange — CONSTANT_CASE / env vars
-  flag:     chalk.hex('#c099ff'),              // violet — CLI flags (--flag, -f)
-  base:     chalk.dim,                         // dim gray — ordinary reasoning text
+  path: chalk.hex('#8fe388'), // pale green — file paths
+  tool: chalk.hex(BRAND), // cyan — tool names / activity
+  quote: chalk.hex('#ff7ac6'), // pink — quoted & backticked spans
+  num: chalk.hex('#ffd580'), // amber — bare numbers
+  url: chalk.hex('#82aaff').underline, // blue underline — full URLs
+  constant: chalk.hex('#ff966c'), // orange — CONSTANT_CASE / env vars
+  flag: chalk.hex('#c099ff'), // violet — CLI flags (--flag, -f)
+  base: chalk.dim, // dim gray — ordinary reasoning text
 
   // ── UI roles (the chrome: banner, prompts, labels, spinner) ──
-  accent:   chalk.hex(BRAND),                  // the single brand color (== tool)
-  dim:      chalk.dim,                          // muted secondary text
-  ok:       chalk.hex('#8fe388'),              // green — healthy / "on" states
-  danger:   chalk.hex('#ff6b6b'),              // red — bypass / destructive
-  warn:     chalk.hex('#ffd580')               // amber — caution states
+  accent: chalk.hex(BRAND), // the single brand color (== tool)
+  dim: chalk.dim, // muted secondary text
+  ok: chalk.hex('#8fe388'), // green — healthy / "on" states
+  danger: chalk.hex('#ff6b6b'), // red — bypass / destructive
+  warn: chalk.hex('#ffd580') // amber — caution states
 };
 
 // Back-compat: `pink` is still imported by index.ts and tests. It's the quote color.
@@ -84,10 +84,30 @@ export function summarizeArgs(name: string, args: any): string {
 // ── hardrest UI helpers ────────────────────────────────────────────────────
 
 export const COMMANDS = [
-  '/mode', '/posture', '/thinking', '/model', '/copy', '/doctor',
-  '/save', '/load', '/resume', '/sessions', '/delete-session', '/export',
-  '/diff', '/checkpoint', '/checkpoints', '/undo', '/usage',
-  '/updates', '/latest', '/commands', '/mcp', '/help', '/exit', '/quit'
+  '/mode',
+  '/posture',
+  '/thinking',
+  '/model',
+  '/copy',
+  '/doctor',
+  '/save',
+  '/load',
+  '/resume',
+  '/sessions',
+  '/delete-session',
+  '/export',
+  '/diff',
+  '/checkpoint',
+  '/checkpoints',
+  '/undo',
+  '/usage',
+  '/updates',
+  '/latest',
+  '/commands',
+  '/mcp',
+  '/help',
+  '/exit',
+  '/quit'
 ] as const;
 
 export function filterCommands(prefix: string): string[] {
@@ -124,4 +144,42 @@ export function osc52(text: string): string {
 
 export function plainMode(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.NO_COLOR !== undefined || env.HARDREST_PLAIN === '1';
+}
+
+// ── Markdown render ────────────────────────────────────────────────────────
+// Small terminal markdown renderer: headings, code fences with language
+// label, inline code, bold, links, and lists. Raw text stays in history;
+// this only changes display.
+
+export function renderMarkdown(text: string): string {
+  const lines = text.split('\n');
+  const out: string[] = [];
+  let inFence = false;
+  for (const line of lines) {
+    const fence = line.match(/^```(\w*)\s*$/);
+    if (fence) {
+      out.push(inFence ? theme.dim('```') : theme.dim('```' + (fence[1] || 'code')));
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) {
+      out.push(theme.dim(line));
+      continue;
+    }
+    const heading = line.match(/^(#{1,6})\s+(.*)$/);
+    if (heading) {
+      out.push(theme.accent.bold(heading[2]));
+      continue;
+    }
+    let rendered = line
+      .replace(/`([^`]+)`/g, (_m, code) => theme.quote(code))
+      .replace(/\*\*([^*]+)\*\*/g, (_m, bold) => theme.accent.bold(bold))
+      .replace(
+        /\[([^\]]+)\]\((https?:[^)]+)\)/g,
+        (_m, label, url) => `${label} (${theme.url(url)})`
+      );
+    rendered = rendered.replace(/^(\s*)[-*]\s+/, '$1• ');
+    out.push(rendered);
+  }
+  return out.join('\n');
 }

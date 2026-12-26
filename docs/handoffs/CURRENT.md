@@ -20,7 +20,7 @@ Updated: 2026-12-26
 - Fase 1: dependency majors upgraded, hardrest identity, HARDREST_* env,
   .hardrestrc.json, GripHub provider profile, actions v6, dependabot.
 - Fase 2: typed agent events, convergence checkpoint, AGENTS.md rules,
-  NOT APPLIED marking, HardrestAgent name with VeniceAgent alias.
+  NOT APPLIED marking, HardrestAgent name with HardrestAgent name.
 - Full-screen TUI layout (--tui): header, scrollable transcript, hint line,
   status bar, input history, one-key approval. Readline stays default.
 - MCP stdio client with confirm-before-run tools, and a read-only
@@ -37,11 +37,11 @@ Updated: 2026-12-26
 
 ## Still open
 
-- Sandbox parity for macOS and Windows.
-- Live Venice and Ollama verification.
-- Promptfoo workspace-dependent probe rerun.
-- npm publish under the hardrest-ai-agent name.
+- Native Windows sandbox backend. macOS Seatbelt is implemented but not live-verified on a Mac. Windows fails closed; use WSL.
+- Promptfoo live probe rerun. It needs a provider key in the environment. The deterministic harness policy test runs in the suite.
+- npm publish: skipped by owner order on 2026-12-26.
+- npm audit: registry audit endpoint returns an error from this environment. No vulnerability result yet.
 
 ## Next step
 
-Pick sandbox parity or npm publish. Keep one commit per unit. Keep CI green.
+Pick Windows sandbox research or a live Promptfoo run with a key. Keep one commit per unit. Keep CI green.

@@ -2,8 +2,8 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 
-const DEFAULT_SESSION_DIR = path.join(os.homedir(), '.opend', 'sessions');
-const LEGACY_SESSION_DIR = path.join(os.homedir(), '.venice-agent', 'sessions');
+const DEFAULT_SESSION_DIR = path.join(os.homedir(), '.hardrest', 'sessions');
+const LEGACY_SESSION_DIR = path.join(os.homedir(), '.opend', 'sessions');
 
 export interface SessionData {
   model: string;
@@ -50,7 +50,10 @@ export function redactSecrets(text: string): string {
   return text
     .replace(/\b(sk-[a-zA-Z0-9_-]{12,})\b/g, '[REDACTED_API_KEY]')
     .replace(/\b(Bearer\s+)[a-zA-Z0-9._~+\/-]{12,}/gi, '$1[REDACTED]')
-    .replace(/\b(api[_-]?key|access[_-]?token|secret|password)\s*([:=])\s*([^\s,"'}]{6,})/gi, '$1$2[REDACTED]');
+    .replace(
+      /\b(api[_-]?key|access[_-]?token|secret|password)\s*([:=])\s*([^\s,"'}]{6,})/gi,
+      '$1$2[REDACTED]'
+    );
 }
 
 /**
@@ -113,7 +116,8 @@ export function loadSession(name: string, dir: string = DEFAULT_SESSION_DIR): Se
     const legacy = sessionPath(LEGACY_SESSION_DIR, name);
     if (fs.existsSync(legacy)) target = legacy;
   }
-  if (!fs.existsSync(target)) throw new Error(`No saved session named "${name}" (looked in ${dir}).`);
+  if (!fs.existsSync(target))
+    throw new Error(`No saved session named "${name}" (looked in ${dir}).`);
   return JSON.parse(fs.readFileSync(target, 'utf-8'));
 }
 
@@ -128,15 +132,18 @@ export function loadSession(name: string, dir: string = DEFAULT_SESSION_DIR): Se
  */
 function readSessionDir(dir: string): SessionSummary[] {
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter((file) => file.endsWith('.json')).map((file) => {
-    const name = file.replace(/\.json$/, '');
-    try {
-      const data = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf-8'));
-      return { name, savedAt: data.savedAt || '?', messages: (data.messages || []).length };
-    } catch {
-      return { name, savedAt: '?', messages: 0 };
-    }
-  });
+  return fs
+    .readdirSync(dir)
+    .filter((file) => file.endsWith('.json'))
+    .map((file) => {
+      const name = file.replace(/\.json$/, '');
+      try {
+        const data = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf-8'));
+        return { name, savedAt: data.savedAt || '?', messages: (data.messages || []).length };
+      } catch {
+        return { name, savedAt: '?', messages: 0 };
+      }
+    });
 }
 
 /**
@@ -151,7 +158,8 @@ export function listSessions(dir: string = DEFAULT_SESSION_DIR): SessionSummary[
   const dirs = dir === DEFAULT_SESSION_DIR ? [DEFAULT_SESSION_DIR, LEGACY_SESSION_DIR] : [dir];
   const byName = new Map<string, SessionSummary>();
   for (const candidate of dirs) {
-    for (const session of readSessionDir(candidate)) if (!byName.has(session.name)) byName.set(session.name, session);
+    for (const session of readSessionDir(candidate))
+      if (!byName.has(session.name)) byName.set(session.name, session);
   }
   return [...byName.values()].sort((a, b) => b.savedAt.localeCompare(a.savedAt));
 }
@@ -202,4 +210,41 @@ export function pruneSessions(retentionDays: number, dir: string = DEFAULT_SESSI
     }
   }
   return removed;
+}
+
+export interface SessionSearchHit {
+  name: string;
+  savedAt: string;
+  snippet: string;
+}
+
+/** Search saved session message text for a substring, newest first. */
+export function searchSessions(
+  query: string,
+  dir: string = DEFAULT_SESSION_DIR
+): SessionSearchHit[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+  const hits: SessionSearchHit[] = [];
+  for (const summary of listSessions(dir)) {
+    try {
+      const data = loadSession(summary.name, dir);
+      for (const message of data.messages ?? []) {
+        const text = typeof message?.content === 'string' ? message.content : '';
+        const index = text.toLowerCase().indexOf(needle);
+        if (index >= 0) {
+          const start = Math.max(0, index - 40);
+          hits.push({
+            name: summary.name,
+            savedAt: summary.savedAt,
+            snippet: text.slice(start, index + needle.length + 60).replace(/\s+/g, ' ')
+          });
+          break;
+        }
+      }
+    } catch {
+      // Skip unreadable sessions.
+    }
+  }
+  return hits;
 }

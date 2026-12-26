@@ -16,7 +16,11 @@ describe('renderForSummary', () => {
         role: 'assistant',
         content: null,
         tool_calls: [
-          { id: 't1', type: 'function', function: { name: 'edit_file', arguments: '{"path":"a.ts"}' } }
+          {
+            id: 't1',
+            type: 'function',
+            function: { name: 'edit_file', arguments: '{"path":"a.ts"}' }
+          }
         ]
       },
       { role: 'tool', tool_call_id: 't1', name: 'edit_file', content: 'Successfully edited a.ts' },

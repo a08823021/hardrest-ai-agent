@@ -7,7 +7,8 @@ import { createCheckpoint, restoreCheckpoint } from './checkpoint.js';
 const workspaces: string[] = [];
 afterEach(() => {
   vi.restoreAllMocks();
-  for (const workspace of workspaces.splice(0)) fs.rmSync(workspace, { recursive: true, force: true });
+  for (const workspace of workspaces.splice(0))
+    fs.rmSync(workspace, { recursive: true, force: true });
 });
 
 describe('workspace checkpoints', () => {
@@ -37,7 +38,9 @@ describe('workspace checkpoints', () => {
     fs.writeFileSync(path.join(workspace, 'tracked.txt'), 'live');
     expect(() => restoreCheckpoint('.', workspace, store)).toThrow('Invalid checkpoint id');
     expect(() => restoreCheckpoint('..', workspace, store)).toThrow('Invalid checkpoint id');
-    const copy = vi.spyOn(fs, 'cpSync').mockImplementationOnce(() => { throw new Error('staging failed'); });
+    const copy = vi.spyOn(fs, 'cpSync').mockImplementationOnce(() => {
+      throw new Error('staging failed');
+    });
     expect(() => restoreCheckpoint(id, workspace, store)).toThrow('staging failed');
     expect(fs.readFileSync(path.join(workspace, 'tracked.txt'), 'utf-8')).toBe('live');
     copy.mockRestore();
@@ -58,13 +61,19 @@ describe('workspace checkpoints', () => {
 
     const realCopy = fs.cpSync.bind(fs);
     let copies = 0;
-    vi.spyOn(fs, 'cpSync').mockImplementation(((source: string, destination: string, options: any) => {
+    vi.spyOn(fs, 'cpSync').mockImplementation(((
+      source: string,
+      destination: string,
+      options: any
+    ) => {
       copies++;
       if (copies === 3) throw new Error('destination copy failed');
       return realCopy(source, destination, options);
     }) as any);
 
-    expect(() => restoreCheckpoint(id, workspace, store)).toThrow(/original workspace restored.*destination copy failed/);
+    expect(() => restoreCheckpoint(id, workspace, store)).toThrow(
+      /original workspace restored.*destination copy failed/
+    );
     expect(fs.readFileSync(path.join(workspace, 'tracked.txt'), 'utf-8')).toBe('live');
     expect(fs.readFileSync(path.join(workspace, 'live-only.txt'), 'utf-8')).toBe('preserve');
     for (const excluded of ['.git', 'node_modules', 'dist']) {
@@ -82,7 +91,11 @@ describe('workspace checkpoints', () => {
 
     const realCopy = fs.cpSync.bind(fs);
     let copies = 0;
-    vi.spyOn(fs, 'cpSync').mockImplementation(((source: string, destination: string, options: any) => {
+    vi.spyOn(fs, 'cpSync').mockImplementation(((
+      source: string,
+      destination: string,
+      options: any
+    ) => {
       copies++;
       if (copies === 3) throw new Error('destination copy failed');
       if (copies === 4) throw new Error('rollback copy failed');
@@ -90,7 +103,11 @@ describe('workspace checkpoints', () => {
     }) as any);
 
     let message = '';
-    try { restoreCheckpoint(id, workspace, store); } catch (error: any) { message = error.message; }
+    try {
+      restoreCheckpoint(id, workspace, store);
+    } catch (error: any) {
+      message = error.message;
+    }
     expect(message).toMatch(/rollback also failed.*Recovery data remains at/);
     const recovery = message.match(/Recovery data remains at "([^"]+)"/)?.[1];
     expect(recovery).toBeTruthy();

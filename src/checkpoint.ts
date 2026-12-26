@@ -45,7 +45,10 @@ function removeWorkspaceContents(workspaceRoot: string): void {
  */
 function contains(parent: string, child: string): boolean {
   const relative = path.relative(path.resolve(parent), path.resolve(child));
-  return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
+  return (
+    relative === '' ||
+    (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative))
+  );
 }
 
 /**
@@ -57,13 +60,20 @@ function contains(parent: string, child: string): boolean {
  */
 export function createCheckpoint(workspaceRoot: string, baseDir?: string): string {
   const root = checkpointRoot(baseDir);
-  if (contains(workspaceRoot, root)) throw new Error('Checkpoint storage is inside the selected workspace; select a narrower workspace.');
+  if (contains(workspaceRoot, root))
+    throw new Error(
+      'Checkpoint storage is inside the selected workspace; select a narrower workspace.'
+    );
   fs.mkdirSync(root, { recursive: true, mode: 0o700 });
   const id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${crypto.randomBytes(4).toString('hex')}`;
   const destination = path.join(root, id);
   fs.mkdirSync(destination, { recursive: true, mode: 0o700 });
   copyWorkspace(workspaceRoot, path.join(destination, 'workspace'));
-  fs.writeFileSync(path.join(destination, 'meta.json'), JSON.stringify({ id, workspaceRoot, createdAt: new Date().toISOString() }, null, 2), { mode: 0o600 });
+  fs.writeFileSync(
+    path.join(destination, 'meta.json'),
+    JSON.stringify({ id, workspaceRoot, createdAt: new Date().toISOString() }, null, 2),
+    { mode: 0o600 }
+  );
   return id;
 }
 
@@ -76,9 +86,13 @@ export function createCheckpoint(workspaceRoot: string, baseDir?: string): strin
  * @throws If the checkpoint identifier is invalid, the storage location is inside the workspace, or the checkpoint does not exist.
  */
 export function restoreCheckpoint(id: string, workspaceRoot: string, baseDir?: string): void {
-  if (!/^[a-zA-Z0-9._-]+$/.test(id) || id === '.' || id === '..') throw new Error('Invalid checkpoint id');
+  if (!/^[a-zA-Z0-9._-]+$/.test(id) || id === '.' || id === '..')
+    throw new Error('Invalid checkpoint id');
   const root = checkpointRoot(baseDir);
-  if (contains(workspaceRoot, root)) throw new Error('Checkpoint storage is inside the selected workspace; select a narrower workspace.');
+  if (contains(workspaceRoot, root))
+    throw new Error(
+      'Checkpoint storage is inside the selected workspace; select a narrower workspace.'
+    );
   const source = path.join(root, id, 'workspace');
   if (!contains(root, source)) throw new Error('Invalid checkpoint id');
   if (!fs.existsSync(source)) throw new Error(`Checkpoint not found: ${id}`);
@@ -102,10 +116,12 @@ export function restoreCheckpoint(id: string, workspaceRoot: string, baseDir?: s
         retainRecovery = true;
         throw new Error(
           `Checkpoint restore failed (${replacementError.message}); rollback also failed (${rollbackError.message}). ` +
-          `Recovery data remains at "${recovery}".`
+            `Recovery data remains at "${recovery}".`
         );
       }
-      throw new Error(`Checkpoint restore failed; original workspace restored: ${replacementError.message}`);
+      throw new Error(
+        `Checkpoint restore failed; original workspace restored: ${replacementError.message}`
+      );
     }
   } finally {
     if (!retainRecovery) fs.rmSync(stageRoot, { recursive: true, force: true });

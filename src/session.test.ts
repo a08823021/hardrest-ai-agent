@@ -55,7 +55,14 @@ describe('session save/load/list', () => {
   });
 
   it('uses least-privilege permissions and redacts common secrets', () => {
-    const p = saveSession('secure', { model: 'm', messages: [{ role: 'user', content: 'api_key=supersecretvalue sk-abcdefghijklmnop' }] }, dir);
+    const p = saveSession(
+      'secure',
+      {
+        model: 'm',
+        messages: [{ role: 'user', content: 'api_key=supersecretvalue sk-abcdefghijklmnop' }]
+      },
+      dir
+    );
     if (process.platform !== 'win32') {
       expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
       expect(fs.statSync(p).mode & 0o777).toBe(0o600);
@@ -94,7 +101,8 @@ describe('session save/load/list', () => {
     fs.utimesSync(removable, new Date(0), new Date(0));
     const realRemove = fs.rmSync.bind(fs);
     vi.spyOn(fs, 'rmSync').mockImplementation(((target: fs.PathLike, options?: fs.RmOptions) => {
-      if (target === blocked) throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
+      if (target === blocked)
+        throw Object.assign(new Error('permission denied'), { code: 'EACCES' });
       return realRemove(target, options);
     }) as any);
     expect(pruneSessions(30, dir)).toBe(1);
@@ -103,7 +111,9 @@ describe('session save/load/list', () => {
   });
 
   it('treats session-directory enumeration failure as best-effort maintenance', () => {
-    vi.spyOn(fs, 'readdirSync').mockImplementationOnce(() => { throw new Error('unreadable directory'); });
+    vi.spyOn(fs, 'readdirSync').mockImplementationOnce(() => {
+      throw new Error('unreadable directory');
+    });
     expect(pruneSessions(30, dir)).toBe(0);
   });
 });

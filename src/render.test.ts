@@ -25,13 +25,13 @@ describe('THINK_HIGHLIGHT / styleThinkingLine', () => {
   });
 
   it('matches URLs whole (not just their path tail) and bare numbers', () => {
-    const line = 'fetch https://api.venice.ai/api/v1 then wait 30 seconds';
+    const line = 'fetch https://griphubrouter.web.id/v1 then wait 30 seconds';
     const hits = [...line.matchAll(THINK_HIGHLIGHT)].map((m) => m[0]);
-    expect(hits).toEqual(['https://api.venice.ai/api/v1', '30']);
+    expect(hits).toEqual(['https://griphubrouter.web.id/v1', '30']);
   });
 
   it('preserves full line content when styling URLs and numbers', () => {
-    const line = 'retry 3 times against http://localhost:11434/v1 now';
+    const line = 'retry 3 times against http://localhost:8080/v1 now';
     const plain = styleThinkingLine(line).replace(/\x1b\[[0-9;]*m/g, '');
     expect(plain).toBe(line);
   });
@@ -45,15 +45,15 @@ describe('THINK_HIGHLIGHT / styleThinkingLine', () => {
   });
 
   it('matches a URL as its own token (not shared with path)', () => {
-    const line = 'call https://api.venice.ai/v1/chat to get a response';
+    const line = 'call https://griphubrouter.web.id/v1/chat to get a response';
     const hits = [...line.matchAll(THINK_HIGHLIGHT)].map((m) => m[0]);
-    expect(hits).toContain('https://api.venice.ai/v1/chat');
+    expect(hits).toContain('https://griphubrouter.web.id/v1/chat');
   });
 
   it('matches CONSTANT_CASE env-var tokens', () => {
-    const line = 'set VENICE_BASE_URL and OPENAI_API_KEY before running';
+    const line = 'set HARDREST_BASE_URL and OPENAI_API_KEY before running';
     const hits = [...line.matchAll(THINK_HIGHLIGHT)].map((m) => m[0]);
-    expect(hits).toContain('VENICE_BASE_URL');
+    expect(hits).toContain('HARDREST_BASE_URL');
     expect(hits).toContain('OPENAI_API_KEY');
   });
 
@@ -127,5 +127,18 @@ describe('hardrest UI helpers', () => {
 
   it('encodes OSC 52 clipboard text', () => {
     expect(osc52('halo')).toBe('\x1b]52;c;aGFsbw==\x07');
+  });
+});
+
+import { renderMarkdown } from './render.js';
+
+describe('markdown render', () => {
+  it('renders headings, code fences, and lists', () => {
+    const out = renderMarkdown('# Title\n\n- one\n- two\n\n```ts\nconst x = 1;\n```');
+    const plain = out.replace(/\x1b\[[0-9;]*m/g, '');
+    expect(plain).toContain('Title');
+    expect(plain).toContain('• one');
+    expect(plain).toContain('```ts');
+    expect(plain).toContain('const x = 1;');
   });
 });

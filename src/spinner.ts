@@ -1,4 +1,3 @@
-import chalk from 'chalk';
 import { theme } from './render.js';
 
 // The live "working…" status line: one small spinner glyph animating next to a

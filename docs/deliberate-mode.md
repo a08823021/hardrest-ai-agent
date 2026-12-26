@@ -34,15 +34,15 @@ Sentinel advises; it cannot veto. The final synthesizer remains authoritative. E
 
 ## Configuration and fail-closed behavior
 
-The command uses `VENICE_API_KEY`, `VENICE_BASE_URL`, `VENICE_MODEL`, and the merged `~/.opendrc.json` plus project `.opendrc.json` settings.
+The command uses `HARDREST_API_KEY`, `HARDREST_BASE_URL`, `HARDREST_MODEL`, and the merged `~/.hardrestrc.json` plus project `.hardrestrc.json` settings.
 
 Deliberate mode intentionally fails before constructing the provider client when:
 
 - an rc file exists but cannot be read or parsed;
 - the provider URL or deliberate configuration is invalid;
-- Venice or another remote endpoint has no real credential.
+- A remote endpoint has no real credential.
 
-The non-secret `opend-local-no-key` sentinel is used only when a non-Venice local endpoint was explicitly configured. It is never used to reach Venice or another remote provider.
+The non-secret `hardrest-local-no-key` sentinel is used only when a local endpoint was explicitly configured. It is never used to reach a remote provider.
 
 Configure stage and context limits under `deliberate`:
 

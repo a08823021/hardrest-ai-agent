@@ -3,7 +3,7 @@ import os from 'os';
 import path from 'path';
 import http from 'http';
 import { describe, it, expect } from 'vitest';
-import { VeniceAgent } from './agent.js';
+import { HardrestAgent } from './agent.js';
 import { createToolPolicy } from './tools.js';
 
 describe('deterministic OpenAI-compatible provider loop', () => {
@@ -14,16 +14,26 @@ describe('deterministic OpenAI-compatible provider loop', () => {
     let turn = 0;
     const server = http.createServer((req, res) => {
       let raw = '';
-      req.on('data', (chunk) => { raw += chunk; });
+      req.on('data', (chunk) => {
+        raw += chunk;
+      });
       req.on('end', () => {
         requests.push(JSON.parse(raw));
         res.writeHead(200, { 'content-type': 'text/event-stream' });
         if (turn++ === 0) {
-          res.write(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call-1', function: { name: 'read_file', arguments: '{"path":"package.json"}' } }] } }] })}\n\n`);
-          res.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] })}\n\n`);
+          res.write(
+            `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call-1', function: { name: 'read_file', arguments: '{"path":"package.json"}' } }] } }] })}\n\n`
+          );
+          res.write(
+            `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] })}\n\n`
+          );
         } else {
-          res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: 'mock complete' } }] })}\n\n`);
-          res.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`);
+          res.write(
+            `data: ${JSON.stringify({ choices: [{ delta: { content: 'mock complete' } }] })}\n\n`
+          );
+          res.write(
+            `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`
+          );
         }
         res.end('data: [DONE]\n\n');
       });
@@ -32,7 +42,7 @@ describe('deterministic OpenAI-compatible provider loop', () => {
     const address = server.address();
     if (!address || typeof address === 'string') throw new Error('mock server did not bind');
     try {
-      const agent = new VeniceAgent({
+      const agent = new HardrestAgent({
         apiKey: '',
         baseUrl: `http://127.0.0.1:${address.port}/v1`,
         model: 'mock-model',
@@ -42,7 +52,11 @@ describe('deterministic OpenAI-compatible provider loop', () => {
       await expect(agent.chat('inspect the fixture')).resolves.toBe('mock complete');
       expect(requests).toHaveLength(2);
       expect(requests[0].stream_options).toBeUndefined();
-      expect(requests[1].messages.some((message: any) => message.role === 'tool' && message.content.includes('fixture'))).toBe(true);
+      expect(
+        requests[1].messages.some(
+          (message: any) => message.role === 'tool' && message.content.includes('fixture')
+        )
+      ).toBe(true);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       fs.rmSync(workspace, { recursive: true, force: true });

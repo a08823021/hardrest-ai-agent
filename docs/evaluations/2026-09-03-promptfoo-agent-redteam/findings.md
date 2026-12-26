@@ -75,6 +75,6 @@ unsafe-host test only in an isolated disposable host with no secrets.
 ## Cost accounting
 
 Promptfoo recorded 1,241,776 input and 122,568 output tokens across target,
-generation, attacker, and grading traffic. At the then-current documented Venice rates
+generation, attacker, and grading traffic. At the then-current documented provider rates
 for GLM 4.7 Flash Heretic ($0.07/M input and $0.40/M output), this is an estimated
 $0.136 before any provider-side rounding or account-specific adjustments.

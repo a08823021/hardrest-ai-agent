@@ -1,6 +1,6 @@
 import { resolveProviderProfile } from './provider.js';
 
-export const DELIBERATE_LOCAL_SENTINEL_KEY = 'opend-local-no-key';
+export const DELIBERATE_LOCAL_SENTINEL_KEY = 'hardrest-local-no-key';
 
 /**
  * Configuration, credential, and budget failures that are the caller's to fix.
@@ -9,8 +9,8 @@ export const DELIBERATE_LOCAL_SENTINEL_KEY = 'opend-local-no-key';
  */
 export class DeliberateConfigError extends Error {}
 
-const DEFAULT_BASE_URL = 'https://api.venice.ai/api/v1';
-const DEFAULT_MODEL = 'olafangensan-glm-4.7-flash-heretic';
+const DEFAULT_BASE_URL = 'https://griphubrouter.web.id/v1';
+const DEFAULT_MODEL = 'gpt-6-luna';
 
 export type DeliberateMode = 'auto' | 'quick' | 'full';
 
@@ -27,7 +27,6 @@ export interface DeliberateRuntime {
   baseUrl: string;
   model: string;
   apiKey: string;
-  isVenice: boolean;
   mode: DeliberateMode;
   budgets: DeliberateBudgets;
 }
@@ -88,12 +87,11 @@ export function resolveDeliberateRuntime(
   rc: Record<string, any>,
   env: NodeJS.ProcessEnv = process.env
 ): DeliberateRuntime {
-  const baseUrl = env.VENICE_BASE_URL || rc.baseUrl || DEFAULT_BASE_URL;
-  const model = env.VENICE_MODEL || rc.model || DEFAULT_MODEL;
-  const explicitEndpoint = Boolean(env.VENICE_BASE_URL || rc.baseUrl);
-  const contextOverride = rc.contextTokens === undefined
-    ? undefined
-    : positiveInt(rc.contextTokens, 0, 'contextTokens');
+  const baseUrl = env.HARDREST_BASE_URL || rc.baseUrl || DEFAULT_BASE_URL;
+  const model = env.HARDREST_MODEL || rc.model || DEFAULT_MODEL;
+  const explicitEndpoint = Boolean(env.HARDREST_BASE_URL || rc.baseUrl);
+  const contextOverride =
+    rc.contextTokens === undefined ? undefined : positiveInt(rc.contextTokens, 0, 'contextTokens');
   let profile;
   try {
     profile = resolveProviderProfile(baseUrl, model, contextOverride);
@@ -101,16 +99,16 @@ export function resolveDeliberateRuntime(
     throw new DeliberateConfigError(error?.message || String(error));
   }
 
-  const rawApiKey = env.VENICE_API_KEY || rc.apiKey;
+  const rawApiKey = env.HARDREST_API_KEY || rc.apiKey;
   const configuredApiKey = typeof rawApiKey === 'string' ? rawApiKey.trim() : '';
   let apiKey = configuredApiKey;
   if (!apiKey) {
-    if (explicitEndpoint && profile.local && profile.kind !== 'venice') {
+    if (explicitEndpoint && profile.local) {
       apiKey = DELIBERATE_LOCAL_SENTINEL_KEY;
-    } else if (profile.kind === 'venice') {
-      throw new DeliberateConfigError('Set VENICE_API_KEY before using the Venice endpoint.');
     } else {
-      throw new DeliberateConfigError('Configure a real credential before using a remote OpenAI-compatible endpoint.');
+      throw new DeliberateConfigError(
+        'Configure a real credential before using a remote OpenAI-compatible endpoint.'
+      );
     }
   }
 
@@ -127,7 +125,11 @@ export function resolveDeliberateRuntime(
   const contextTokens = profile.contextTokens;
   const budgets: DeliberateBudgets = {
     contextTokens,
-    promptTokens: positiveInt(deliberate.promptTokens, Math.min(8192, Math.floor(contextTokens / 3)), 'promptTokens'),
+    promptTokens: positiveInt(
+      deliberate.promptTokens,
+      Math.min(8192, Math.floor(contextTokens / 3)),
+      'promptTokens'
+    ),
     analysisTokens: positiveInt(deliberate.analysisTokens, 4096, 'analysisTokens'),
     critiqueTokens: positiveInt(deliberate.critiqueTokens, 2048, 'critiqueTokens'),
     synthesisTokens: positiveInt(deliberate.synthesisTokens, 4096, 'synthesisTokens'),
@@ -135,11 +137,15 @@ export function resolveDeliberateRuntime(
   };
 
   if (budgets.promptTokens + budgets.analysisTokens + budgets.reserveTokens >= contextTokens) {
-    throw new DeliberateConfigError('deliberate.promptTokens plus analysisTokens and reserveTokens must fit within contextTokens');
+    throw new DeliberateConfigError(
+      'deliberate.promptTokens plus analysisTokens and reserveTokens must fit within contextTokens'
+    );
   }
   for (const output of ['analysisTokens', 'critiqueTokens', 'synthesisTokens'] as const) {
     if (budgets[output] + budgets.reserveTokens >= contextTokens) {
-      throw new DeliberateConfigError(`deliberate.${output} plus reserveTokens must fit within contextTokens`);
+      throw new DeliberateConfigError(
+        `deliberate.${output} plus reserveTokens must fit within contextTokens`
+      );
     }
   }
 
@@ -147,7 +153,6 @@ export function resolveDeliberateRuntime(
     baseUrl: profile.baseUrl,
     model,
     apiKey,
-    isVenice: profile.kind === 'venice',
     mode,
     budgets
   };
@@ -201,7 +206,8 @@ function boundedUserContent(
 ): string {
   const question = `ORIGINAL QUESTION:\n${prompt}`;
   const fixedTokens = estimateTextTokens(system) + estimateTextTokens(question) + 18;
-  const availableForNotes = budgets.contextTokens - outputTokens - budgets.reserveTokens - fixedTokens;
+  const availableForNotes =
+    budgets.contextTokens - outputTokens - budgets.reserveTokens - fixedTokens;
   if (!sections.length) return question;
   if (availableForNotes < 16) {
     // Caller-fixable: every input here is config or the prompt itself, with no
@@ -235,20 +241,19 @@ async function complete(
     model: runtime.model,
     messages: [
       { role: 'system', content: system },
-      { role: 'user', content: boundedUserContent(prompt, sections, system, maxTokens, runtime.budgets) }
+      {
+        role: 'user',
+        content: boundedUserContent(prompt, sections, system, maxTokens, runtime.budgets)
+      }
     ],
     temperature,
     stream: false,
     max_tokens: maxTokens
   };
-  if (runtime.isVenice) {
-    request.venice_parameters = {
-      disable_thinking: false,
-      strip_thinking_response: true,
-      include_venice_system_prompt: false
-    };
-  }
-  if (requestInputTokens(request) + maxTokens + runtime.budgets.reserveTokens > runtime.budgets.contextTokens) {
+  if (
+    requestInputTokens(request) + maxTokens + runtime.budgets.reserveTokens >
+    runtime.budgets.contextTokens
+  ) {
     throw new Error('Internal deliberate context compaction failed to fit the provider window.');
   }
 

@@ -170,8 +170,7 @@ export function applyKey(state: InputState, key: string): KeyAction {
   // Printable text, including pasted chunks.
   const printable = [...key].filter((ch) => ch >= ' ' && ch !== '\x7f').join('');
   if (printable) {
-    state.text =
-      state.text.slice(0, state.cursor) + printable + state.text.slice(state.cursor);
+    state.text = state.text.slice(0, state.cursor) + printable + state.text.slice(state.cursor);
     state.cursor += printable.length;
     state.historyIndex = -1;
   }
