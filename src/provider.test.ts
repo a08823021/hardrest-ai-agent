@@ -3,6 +3,9 @@ import { resolveProviderProfile } from './provider.js';
 
 describe('provider profiles', () => {
   it('recognizes Venice by parsed hostname, not substring', () => {
+    expect(resolveProviderProfile('https://griphubrouter.web.id/v1', 'gpt-6-luna').kind).toBe('griphub');
+    expect(resolveProviderProfile('https://griphubrouter.web.id.evil.example/v1', 'm').kind).toBe('openai-compatible');
+    expect(() => resolveProviderProfile('http://griphubrouter.web.id/v1', 'm')).toThrow('HTTPS is required');
     expect(resolveProviderProfile('https://api.venice.ai/api/v1', 'm').kind).toBe('venice');
     expect(resolveProviderProfile('https://venice.ai.attacker.example/v1', 'm').kind).toBe('openai-compatible');
   });

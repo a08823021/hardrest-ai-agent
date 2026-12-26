@@ -1,16 +1,14 @@
 {
-  "name": "@sudotsu/opend-ai",
-  "version": "0.2.3",
-  "description": "An uncensored, local-first CLI coding agent — streams live reasoning, edits files, runs commands. Provider-agnostic, runs on any OpenAI-compatible uncensored LLM.",
+  "name": "hardrest-ai-agent",
+  "version": "0.3.0",
+  "description": "hardrest: a local-first CLI coding agent on GripHub Router. Streams reasoning, previews edits, runs commands in a workspace sandbox. Provider-agnostic OpenAI-compatible.",
   "keywords": [
     "cli",
     "ai-agent",
     "coding-assistant",
-    "uncensored-llm",
-    "llm",
-    "venice-ai",
-    "ollama",
-    "openai-compatible"
+    "griphub-router",
+    "openai-compatible",
+    "tui"
   ],
   "license": "MIT",
   "engines": {
@@ -19,17 +17,20 @@
   "packageManager": "npm@11.9.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/sudotsu/opend-ai.git"
+    "url": "git+https://github.com/a08823021/hardrest-ai-agent.git"
   },
   "bugs": {
-    "url": "https://github.com/sudotsu/opend-ai/issues"
+    "url": "https://github.com/a08823021/hardrest-ai-agent/issues"
   },
-  "homepage": "https://github.com/sudotsu/opend-ai#readme",
+  "homepage": "https://github.com/a08823021/hardrest-ai-agent#readme",
   "main": "dist/index.js",
   "type": "module",
   "bin": {
+    "hardrest": "dist/index.js",
+    "hardrest-ai-agent": "dist/index.js",
     "opend": "dist/index.js",
     "opend-ai": "dist/index.js",
+    "hardrest-deliberate": "dist/deliberate-cli.js",
     "opend-deliberate": "dist/deliberate-cli.js"
   },
   "publishConfig": {
@@ -43,6 +44,7 @@
     "LICENSE",
     "CHANGELOG.md",
     ".env.example",
+    ".hardrestrc.example.json",
     ".opendrc.example.json"
   ],
   "scripts": {
@@ -59,16 +61,16 @@
     "prepublishOnly": "npm test && npm run test:cli && npm run check:release"
   },
   "dependencies": {
-    "chalk": "^5.3.0",
-    "dotenv": "^16.4.5",
-    "ignore": "^7.0.6",
-    "openai": "^4.82.0",
-    "re2js": "^2.8.6"
+    "chalk": "^6.0.1",
+    "dotenv": "^18.0.10",
+    "ignore": "^7.0.18",
+    "openai": "^7.82.1",
+    "re2js": "^2.13.1"
   },
   "devDependencies": {
-    "@types/node": "^20.11.0",
-    "tsx": "^4.7.1",
-    "typescript": "^5.3.3",
-    "vitest": "^4.1.10"
+    "@types/node": "^24.19.5",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }

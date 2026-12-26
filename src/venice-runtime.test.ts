@@ -209,7 +209,10 @@ describe('Venice system-prompt A/B profile', () => {
     try {
       const config = mergeConfig(
         {},
-        { veniceParams: { includeVeniceSystemPrompt: 'false' } },
+        {
+          baseUrl: 'https://api.venice.ai/api/v1',
+          veniceParams: { includeVeniceSystemPrompt: 'false' }
+        },
         {}
       );
       expect(config.veniceProfile).toBe('opend');

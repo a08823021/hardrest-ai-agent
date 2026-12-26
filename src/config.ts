@@ -48,10 +48,10 @@ export interface AppConfig {
 }
 
 const DEFAULTS: Omit<AppConfig, 'apiKey' | 'temperature'> = {
-  baseUrl: 'https://api.venice.ai/api/v1',
-  model: 'olafangensan-glm-4.7-flash-heretic',
+  baseUrl: 'https://griphubrouter.web.id/v1',
+  model: 'gpt-6-luna',
   posture: 'coding',
-  contextTokens: 96000,
+  contextTokens: 128000,
   contextTokensConfigured: false,
   maxRetries: 3,
   pricing: { in: 0, out: 0 },
@@ -59,8 +59,8 @@ const DEFAULTS: Omit<AppConfig, 'apiKey' | 'temperature'> = {
   showUsagePerTurn: false,
   showThinking: true,
   extraDenylist: [],
-  maxIterations: 50,
-  commandTimeoutMs: 30000,
+  maxIterations: 24,
+  commandTimeoutMs: 60000,
   summarizeOnPrune: true,
   maxSummaryTokens: 1024,
   sessionRetentionDays: 30,
@@ -136,13 +136,13 @@ export function mergeConfig(
     ...fileCfg,
     pricing: { ...DEFAULTS.pricing, ...(fileCfg.pricing || {}) },
     veniceParams: { ...DEFAULTS.veniceParams, ...(fileCfg.veniceParams || {}) },
-    apiKey: env.VENICE_API_KEY || fileCfg.apiKey || '',
-    baseUrl: env.VENICE_BASE_URL || fileCfg.baseUrl || DEFAULTS.baseUrl,
-    model: env.VENICE_MODEL || fileCfg.model || DEFAULTS.model
+    apiKey: env.HARDREST_API_KEY || env.VENICE_API_KEY || fileCfg.apiKey || '',
+    baseUrl: env.HARDREST_BASE_URL || env.VENICE_BASE_URL || fileCfg.baseUrl || DEFAULTS.baseUrl,
+    model: env.HARDREST_MODEL || env.VENICE_MODEL || fileCfg.model || DEFAULTS.model
   } as AppConfig;
   merged.contextTokensConfigured = fileCfg.contextTokens !== undefined;
 
-  const envPosture = env.VENICE_POSTURE as Posture | undefined;
+  const envPosture = (env.HARDREST_POSTURE || env.VENICE_POSTURE) as Posture | undefined;
   if (envPosture === 'coding' || envPosture === 'raw') merged.posture = envPosture;
 
   merged.veniceParams.includeVeniceSystemPrompt = sanitizeBool(
@@ -188,7 +188,8 @@ export function mergeConfig(
       : undefined;
 
   // Env override wins, but only when it parses to a finite number.
-  const envTemp = env.VENICE_TEMPERATURE !== undefined ? Number(env.VENICE_TEMPERATURE) : undefined;
+  const envTempRaw = env.HARDREST_TEMPERATURE ?? env.VENICE_TEMPERATURE;
+  const envTemp = envTempRaw !== undefined ? Number(envTempRaw) : undefined;
   if (envTemp !== undefined && Number.isFinite(envTemp)) merged.temperature = envTemp;
 
   // Numeric safety limits: a bad value here is worse than a wrong one. A
@@ -246,11 +247,12 @@ function resolveConfigPath(input: string, paths: ConfigLoadPaths): string {
   return path.resolve(paths.cwd, input);
 }
 
-function readRcPreferring(primary: string, legacy: string, paths: ConfigLoadPaths): Record<string, any> {
-  const primaryPath = resolveConfigPath(primary, paths);
-  return fs.existsSync(primaryPath)
-    ? readJsonIfExists(primaryPath)
-    : readJsonIfExists(resolveConfigPath(legacy, paths));
+function readRcPreferring(names: string[], paths: ConfigLoadPaths): Record<string, any> {
+  for (const name of names) {
+    const candidate = resolveConfigPath(name, paths);
+    if (fs.existsSync(candidate)) return readJsonIfExists(candidate);
+  }
+  return {};
 }
 
 /**
@@ -263,7 +265,7 @@ export function loadConfig(
   env: NodeJS.ProcessEnv = process.env,
   paths: ConfigLoadPaths = { homeDir: os.homedir(), cwd: process.cwd() }
 ): AppConfig {
-  const homeCfg = readRcPreferring('~/.opendrc.json', '~/.veniceagentrc.json', paths);
-  const cwdCfg = readRcPreferring('.opendrc.json', '.veniceagentrc.json', paths);
+  const homeCfg = readRcPreferring(['~/.hardrestrc.json', '~/.opendrc.json', '~/.veniceagentrc.json'], paths);
+  const cwdCfg = readRcPreferring(['.hardrestrc.json', '.opendrc.json', '.veniceagentrc.json'], paths);
   return mergeConfig(homeCfg, cwdCfg, env);
 }

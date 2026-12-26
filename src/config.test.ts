@@ -40,9 +40,9 @@ describe('loadConfig filesystem resolution', () => {
 describe('mergeConfig precedence: DEFAULTS < home file < cwd file < env', () => {
   it('falls back to defaults when nothing is set', () => {
     const cfg = mergeConfig({}, {}, {});
-    expect(cfg.model).toBe('olafangensan-glm-4.7-flash-heretic');
+    expect(cfg.model).toBe('gpt-6-luna');
     expect(cfg.posture).toBe('coding');
-    expect(cfg.contextTokens).toBe(96000);
+    expect(cfg.contextTokens).toBe(128000);
     expect(cfg.contextTokensConfigured).toBe(false);
     expect(cfg.maxRetries).toBe(3);
     expect(cfg.pricing).toEqual({ in: 0, out: 0 });
@@ -95,7 +95,7 @@ describe('mergeConfig precedence: DEFAULTS < home file < cwd file < env', () => 
 
   it('defaults baseUrl to Venice', () => {
     const cfg = mergeConfig({}, {}, {});
-    expect(cfg.baseUrl).toBe('https://api.venice.ai/api/v1');
+    expect(cfg.baseUrl).toBe('https://griphubrouter.web.id/v1');
   });
 
   it('resolves baseUrl with env > cwd > home > default precedence', () => {
@@ -153,8 +153,8 @@ describe('mergeConfig temperature validation', () => {
 describe('mergeConfig numeric limit validation', () => {
   it('uses defaults when limits are unset', () => {
     const cfg = mergeConfig({}, {}, {});
-    expect(cfg.maxIterations).toBe(50);
-    expect(cfg.commandTimeoutMs).toBe(30000);
+    expect(cfg.maxIterations).toBe(24);
+    expect(cfg.commandTimeoutMs).toBe(60000);
   });
 
   it('keeps a valid maxIterations and commandTimeoutMs', () => {
@@ -170,40 +170,40 @@ describe('mergeConfig numeric limit validation', () => {
   });
 
   it('rejects maxIterations of 0, keeping the default', () => {
-    expect(mergeConfig({ maxIterations: 0 }, {}, {}).maxIterations).toBe(50);
+    expect(mergeConfig({ maxIterations: 0 }, {}, {}).maxIterations).toBe(24);
   });
 
   it('rejects a negative maxIterations', () => {
-    expect(mergeConfig({ maxIterations: -5 }, {}, {}).maxIterations).toBe(50);
+    expect(mergeConfig({ maxIterations: -5 }, {}, {}).maxIterations).toBe(24);
   });
 
   it('rejects a null maxIterations', () => {
-    expect(mergeConfig({ maxIterations: null } as any, {}, {}).maxIterations).toBe(50);
+    expect(mergeConfig({ maxIterations: null } as any, {}, {}).maxIterations).toBe(24);
   });
 
   it('rejects a string maxIterations', () => {
-    expect(mergeConfig({ maxIterations: '10' } as any, {}, {}).maxIterations).toBe(50);
+    expect(mergeConfig({ maxIterations: '10' } as any, {}, {}).maxIterations).toBe(24);
   });
 
   it('rejects a non-integer maxIterations', () => {
-    expect(mergeConfig({ maxIterations: 3.5 }, {}, {}).maxIterations).toBe(50);
+    expect(mergeConfig({ maxIterations: 3.5 }, {}, {}).maxIterations).toBe(24);
   });
 
   it('rejects commandTimeoutMs of 0 (would remove the hard timeout)', () => {
-    expect(mergeConfig({ commandTimeoutMs: 0 }, {}, {}).commandTimeoutMs).toBe(30000);
+    expect(mergeConfig({ commandTimeoutMs: 0 }, {}, {}).commandTimeoutMs).toBe(60000);
   });
 
   it('rejects a negative commandTimeoutMs', () => {
-    expect(mergeConfig({ commandTimeoutMs: -1000 }, {}, {}).commandTimeoutMs).toBe(30000);
+    expect(mergeConfig({ commandTimeoutMs: -1000 }, {}, {}).commandTimeoutMs).toBe(60000);
   });
 
   it('rejects a commandTimeoutMs below the 1000ms safe minimum', () => {
-    expect(mergeConfig({ commandTimeoutMs: 500 }, {}, {}).commandTimeoutMs).toBe(30000);
+    expect(mergeConfig({ commandTimeoutMs: 500 }, {}, {}).commandTimeoutMs).toBe(60000);
   });
 
   it('rejects a null / string commandTimeoutMs', () => {
-    expect(mergeConfig({ commandTimeoutMs: null } as any, {}, {}).commandTimeoutMs).toBe(30000);
-    expect(mergeConfig({ commandTimeoutMs: '5000' } as any, {}, {}).commandTimeoutMs).toBe(30000);
+    expect(mergeConfig({ commandTimeoutMs: null } as any, {}, {}).commandTimeoutMs).toBe(60000);
+    expect(mergeConfig({ commandTimeoutMs: '5000' } as any, {}, {}).commandTimeoutMs).toBe(60000);
   });
 
   it('cwd config still overrides home for a valid limit', () => {

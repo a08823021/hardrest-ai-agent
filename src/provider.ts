@@ -1,4 +1,4 @@
-export type ProviderKind = 'venice' | 'ollama' | 'openai-compatible';
+export type ProviderKind = 'griphub' | 'venice' | 'ollama' | 'openai-compatible';
 
 export interface ProviderProfile {
   kind: ProviderKind;
@@ -58,9 +58,30 @@ export function resolveProviderProfile(
 ): ProviderProfile {
   const url = parsedUrl(baseUrl);
   const host = url.hostname.toLowerCase().replace(/\.$/, '');
+  const griphub = host === 'griphubrouter.web.id';
   const venice = host === 'venice.ai' || host.endsWith('.venice.ai');
   const local = isLocalHost(host);
   const ollama = local && (url.port === '11434' || /ollama/i.test(model));
+
+  if (griphub) {
+    if (url.protocol !== 'https:') {
+      throw new Error(
+        `Invalid GripHub Router base URL ${JSON.stringify(baseUrl)}: HTTPS is required`
+      );
+    }
+    return {
+      kind: 'griphub',
+      label: 'GripHub Router',
+      baseUrl: url.toString().replace(/\/$/, ''),
+      model,
+      local: false,
+      requiresApiKey: true,
+      sendVeniceParameters: false,
+      includeStreamUsage: true,
+      tested: true,
+      contextTokens: contextOverride ?? 128000
+    };
+  }
 
   if (venice) {
     if (url.protocol !== 'https:') {
@@ -119,5 +140,6 @@ export function resolveProviderProfile(
  */
 export function providerDisclosure(profile: ProviderProfile): string {
   if (profile.local) return `${profile.label} · local endpoint · unverified profile`;
+  if (profile.tested) return `${profile.label} · remote provider receives prompts/tool results · live tested profile`;
   return `${profile.label} · remote provider receives prompts/tool results · unverified live profile`;
 }

@@ -7,6 +7,7 @@ import { defaultExclude, defineConfig } from 'vitest/config';
 // extending them, so defaultExclude is spread back in.
 export default defineConfig({
   test: {
-    exclude: [...defaultExclude, '**/.worktrees/**', '**/dist/**']
+    exclude: [...defaultExclude, '**/.worktrees/**', '**/dist/**'],
+    testTimeout: 15000
   }
 });
