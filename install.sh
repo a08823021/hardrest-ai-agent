@@ -12,7 +12,36 @@ fail() {
   exit 1
 }
 
-command -v git >/dev/null 2>&1 || fail "git is required"
+# Auto-install system packages on apt-based systems when possible.
+apt_install() {
+  if command -v apt-get >/dev/null 2>&1; then
+    if [ "$(id -u)" = "0" ]; then
+      apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@"
+    elif command -v sudo >/dev/null 2>&1; then
+      sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$@"
+    else
+      return 1
+    fi
+  else
+    return 1
+  fi
+}
+
+command -v git >/dev/null 2>&1 || apt_install git || fail "git is required"
+command -v curl >/dev/null 2>&1 || apt_install curl ca-certificates || true
+
+if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+  echo "install: installing Node.js 22"
+  if command -v apt-get >/dev/null 2>&1 && command -v curl >/dev/null 2>&1; then
+    if [ "$(id -u)" = "0" ]; then
+      curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+      DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nodejs
+    elif command -v sudo >/dev/null 2>&1; then
+      curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+      sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nodejs
+    fi
+  fi
+fi
 command -v node >/dev/null 2>&1 || fail "Node.js 22 or 24 is required"
 command -v npm >/dev/null 2>&1 || fail "npm is required"
 
@@ -22,9 +51,12 @@ case "$NODE_MAJOR" in
   *) fail "Node.js 22 or 24 is required, found $(node --version)" ;;
 esac
 
-if ! command -v bwrap >/dev/null 2>&1; then
-  echo "install: warning: bubblewrap not found. Commands will fail closed."
-  echo "install: on Ubuntu/Debian run: sudo apt install -y bubblewrap"
+if [ "$(uname -s)" = "Linux" ] && ! command -v bwrap >/dev/null 2>&1; then
+  echo "install: installing bubblewrap"
+  apt_install bubblewrap || {
+    echo "install: warning: bubblewrap not found. Commands will fail closed."
+    echo "install: on Ubuntu/Debian run: sudo apt install -y bubblewrap"
+  }
 fi
 
 if [ -d "$INSTALL_DIR/.git" ]; then
@@ -58,8 +90,13 @@ fi
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
   *)
-    echo "install: add $BIN_DIR to PATH:"
-    echo "  export PATH=\"$BIN_DIR:\$PATH\""
+    for rc in "$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile"; do
+      if [ -f "$rc" ] && ! grep -q "$BIN_DIR" "$rc"; then
+        printf '\nexport PATH="%s:$PATH"\n' "$BIN_DIR" >>"$rc"
+        echo "install: added $BIN_DIR to PATH in $rc"
+      fi
+    done
+    echo "install: for this shell run: export PATH=\"$BIN_DIR:\$PATH\""
     ;;
 esac
 
