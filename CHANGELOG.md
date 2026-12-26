@@ -20,6 +20,7 @@
 - Markdown render (/render), session search (/search), plan mode (/plan),
   review mode (/review), image input (/image)
 - macOS Seatbelt sandbox backend; Windows stays fail-closed with WSL guidance
+- install.sh one-line installer with update support
 - Parallel read-only tool batches, monolith split into tool-schema and render-session
 - Full-screen TUI layout with --tui / HARDREST_TUI=1: header, scrollable
   transcript, hint line, status bar, history, one-key approval

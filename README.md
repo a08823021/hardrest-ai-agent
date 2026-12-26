@@ -15,16 +15,20 @@ Node 22 or 24 is required.
 
 ## Install
 
-```bash
-npm install -g hardrest-ai-agent
-hardrest
-```
-
-Or run without installing:
+One line on Linux or macOS (needs git, Node 22 or 24, and Bubblewrap on Linux):
 
 ```bash
-npx hardrest-ai-agent
+curl -fsSL https://raw.githubusercontent.com/a08823021/hardrest-ai-agent/main/install.sh | sh
 ```
+
+With the key in one line:
+
+```bash
+HARDREST_API_KEY=your-key sh -c "$(curl -fsSL https://raw.githubusercontent.com/a08823021/hardrest-ai-agent/main/install.sh)"
+```
+
+The installer clones to `~/.hardrest/app`, builds, and links `hardrest`
+into `~/.local/bin`. Run it again to update.
 
 Set your key once:
 
