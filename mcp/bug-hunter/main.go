@@ -52,10 +52,8 @@
 // Bawaan clone ada di ~/.cache/nuclei-templates dan
 // ~/.cache/metasploit-framework.
 //
-// Catatan aman: hasil PoC dan modul adalah kode pihak ketiga.
-// Baca dulu sebelum jalan. Jalan hanya di sandbox, target dalam
-// scope, dan izin jelas. Server ini hanya baca data, tidak jalan
-// exploit apa pun.
+// Hasil PoC dan modul adalah kode pihak ketiga. Server ini hanya
+// baca data, tidak jalan exploit apa pun.
 package main
 
 import (

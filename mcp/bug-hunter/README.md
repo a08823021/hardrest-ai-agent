@@ -53,8 +53,7 @@ Tool Nuclei dan Metasploit lokal butuh clone. Jalan
 Ubah lewat `NUCLEI_TEMPLATES_DIR` dan `METASPLOIT_DIR`.
 Tool lain jalan tanpa clone.
 
-## Catatan aman
+## Catatan
 
 Server ini hanya baca data. Hasil PoC dan modul adalah kode pihak
-ketiga. Baca dulu sebelum jalan. Jalan hanya di sandbox, target
-dalam scope, dan izin jelas.
+ketiga.
