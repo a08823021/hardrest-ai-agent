@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+- Built-in default skills: bug-hunter skill ships with hardrest, loads by default in coding posture
+- New bug-hunter posture; /posture cycles coding → bug-hunter → raw; new /skills command
+- Bundled bug-hunter MCP server (mcp/bug-hunter, Go, no API key) registers as a default MCP server when its binary is installed; install.sh builds it when Go is present
+- Config: "skills" list and HARDREST_SKILLS env (none disables defaults)
+
 ## 2026-12-26 — hardrest 0.3.0
 - Rename product to hardrest; bin `hardrest` with `opend` aliases kept
 - Default provider is GripHub Router (https://griphubrouter.web.id/v1)

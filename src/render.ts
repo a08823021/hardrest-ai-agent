@@ -86,6 +86,7 @@ export function summarizeArgs(name: string, args: any): string {
 export const COMMANDS = [
   '/mode',
   '/posture',
+  '/skills',
   '/thinking',
   '/model',
   '/copy',

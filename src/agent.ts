@@ -70,6 +70,7 @@ export interface AgentConfig {
   onNotice?: (message: string) => void;
   onEvent?: AgentEventHandler;
   mcpServers?: Record<string, McpServerConfig>;
+  skills?: string[];
   subagentDepth?: number;
   // Injectable subagent runner for tests. Defaults to a read-only child agent.
   subagentRunner?: (task: string, signal?: AbortSignal) => Promise<string>;
@@ -80,6 +81,7 @@ export class HardrestAgent {
   private provider: ProviderProfile;
   private model: string;
   private posture: Posture;
+  private skills?: string[];
   private contextTokens: number;
   private contextTokensConfigured: boolean;
   private maxRetries: number;
@@ -128,6 +130,7 @@ export class HardrestAgent {
       baseURL: this.provider.baseUrl
     });
     this.posture = config.posture || 'coding';
+    this.skills = config.skills;
     this.contextTokens = this.provider.contextTokens;
     this.maxRetries = config.maxRetries ?? 3;
     this.pricing = config.pricing ?? { in: 0, out: 0 };
@@ -315,10 +318,11 @@ export class HardrestAgent {
   }
 
   private systemPrompt(): string {
-    const base = systemPromptFor(this.posture, {
-      model: this.model,
-      provider: this.provider.label
-    });
+    const base = systemPromptFor(
+      this.posture,
+      { model: this.model, provider: this.provider.label },
+      this.skills
+    );
     // Project rules: AGENTS.md in the workspace root, capped so a huge file
     // cannot eat the context window. Read once per prompt build.
     try {

@@ -62,6 +62,22 @@ tools. `/commands` lists commands. `/copy` copies the last answer.
 `/resume` loads the last session. `/export` writes the conversation to
 markdown. `/diff` reviews changes. `/model` shows or switches the model. `/plan` toggles read-only plan mode. `/review` reviews git changes. `/image <path>` sends an image. `/search <text>` searches saved sessions. `/render` renders the last answer as markdown.
 
+## Built-in skills
+
+hardrest ships its own default skills. The **bug-hunter** skill is
+on by default in the coding posture, and `/posture` cycles
+coding → bug-hunter → raw for full hunt mode. `/skills` lists the
+built-in skills and their state. Pick skills with `"skills"` in
+config or `HARDREST_SKILLS` (`none` disables all defaults).
+
+The bug-hunter skill carries its own MCP server (`mcp/bug-hunter`,
+Go, no API key): CVE and PoC intel from Exploit-DB, Sploitus,
+Rapid7 DB, trickest/cve, PoC-in-GitHub, Nuclei templates, and
+Metasploit. install.sh builds it to `~/.hardrest/bin/bug-hunter-mcp`
+when Go is present, and hardrest registers it as a default MCP
+server automatically. A user-configured `bug-hunter` entry in
+`mcpServers` overrides the default.
+
 ## MCP and subagents
 
 MCP servers (stdio) plug in through `mcpServers` in `~/.hardrestrc.json`.

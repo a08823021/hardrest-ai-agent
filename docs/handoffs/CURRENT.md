@@ -1,6 +1,6 @@
 # Current handoff
 
-Updated: 2026-12-26
+Updated: 2026-12-31
 
 ## hardrest 0.3.0 redesign
 
@@ -15,6 +15,17 @@ Updated: 2026-12-26
 - Decision: docs/decisions/2026-12-26-hardrest-identity.md.
 
 ## Done
+
+- 2026-12-31: built-in default skills. bug-hunter skill ships with
+  hardrest (src/skills.ts), loads by default in coding posture, new
+  bug-hunter posture, /skills command, config "skills" and
+  HARDREST_SKILLS. Bundled bug-hunter MCP server in mcp/bug-hunter
+  (Go, no API key, 16 tools over Exploit-DB, Sploitus, Rapid7 DB,
+  trickest/cve, PoC-in-GitHub, Nuclei, Metasploit) registers as a
+  default MCP server when its binary exists; install.sh builds it
+  to ~/.hardrest/bin when Go is present. Verified: 288 tests pass,
+  CLI /skills and /posture smoke, McpManager connectAll lists 16
+  tools and a live nuclei_cves call returns CVE-2021-44228.
 
 - Fase 0: plan and identity decision in repo.
 - Fase 1: dependency majors upgraded, hardrest identity, HARDREST_* env,

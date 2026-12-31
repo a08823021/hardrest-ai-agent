@@ -1,7 +1,8 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import type { Posture } from './prompts.js';
+import { isPosture, type Posture } from './prompts.js';
+import { defaultSkillNames } from './skills.js';
 import { sanitizeMcpServers, type McpServerConfig } from './mcp.js';
 
 // USD per 1,000,000 tokens. Default 0/0 = unknown → the CLI shows token counts
@@ -32,6 +33,7 @@ export interface AppConfig {
   sessionRetentionDays: number; // prune sessions older than this; 0 disables automatic retention
   autoSave: boolean;
   mcpServers: Record<string, McpServerConfig>; // stdio MCP servers from config
+  skills: string[]; // built-in skills to load; bug-hunter by default
 }
 
 const DEFAULTS: Omit<AppConfig, 'apiKey' | 'temperature'> = {
@@ -52,7 +54,8 @@ const DEFAULTS: Omit<AppConfig, 'apiKey' | 'temperature'> = {
   maxSummaryTokens: 1024,
   sessionRetentionDays: 30,
   autoSave: true,
-  mcpServers: {}
+  mcpServers: {},
+  skills: defaultSkillNames()
 };
 
 function readJsonIfExists(p: string): Record<string, any> {
@@ -123,8 +126,23 @@ export function mergeConfig(
   } as AppConfig;
   merged.contextTokensConfigured = fileCfg.contextTokens !== undefined;
 
-  const envPosture = env.HARDREST_POSTURE as Posture | undefined;
-  if (envPosture === 'coding' || envPosture === 'raw') merged.posture = envPosture;
+  if (!isPosture(merged.posture)) merged.posture = DEFAULTS.posture;
+  const envPosture = env.HARDREST_POSTURE;
+  if (isPosture(envPosture)) merged.posture = envPosture;
+
+  // Built-in skill selection: file config list, env override wins.
+  // HARDREST_SKILLS=none disables every default skill.
+  if (Array.isArray(fileCfg.skills)) {
+    merged.skills = fileCfg.skills.filter((n: unknown): n is string => typeof n === 'string');
+  }
+  if (env.HARDREST_SKILLS !== undefined) {
+    merged.skills =
+      env.HARDREST_SKILLS.trim().toLowerCase() === 'none'
+        ? []
+        : env.HARDREST_SKILLS.split(',')
+            .map((n) => n.trim())
+            .filter(Boolean);
+  }
 
   // Temperature is optional: undefined must stay undefined so the request omits it
   // and the provider's own default applies. Never coerce to 0. The spread above can

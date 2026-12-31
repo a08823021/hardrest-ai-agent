@@ -38,6 +38,7 @@
   },
   "files": [
     "dist",
+    "mcp",
     "assets/opend-ai-banner.svg",
     "docs",
     "README.md",

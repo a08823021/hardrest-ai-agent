@@ -6,8 +6,11 @@
   "posture": "coding",
   "_posture_options": [
     "coding",
+    "bug-hunter",
     "raw"
   ],
+  "skills": ["bug-hunter"],
+  "_skills_comment": "Built-in default skills. bug-hunter ships with hardrest and loads by default; empty list or HARDREST_SKILLS=none disables. Its MCP server in mcp/bug-hunter registers automatically when the binary is installed.",
   "_contextTokens_comment": "Omit contextTokens to use the provider default. Set a positive integer only for a manual sliding-window budget.",
   "deliberate": {
     "mode": "auto",

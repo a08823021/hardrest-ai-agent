@@ -38,6 +38,9 @@ import { buildApprovalPreview } from './preview.js';
 import { createCheckpoint, restoreCheckpoint, listCheckpoints } from './checkpoint.js';
 import { TuiSession } from './tui.js';
 import { RenderSession } from './render-session.js';
+import { withDefaultMcpServers, bugHunterMcpBinary } from './default-mcp.js';
+import { BUILTIN_SKILLS } from './skills.js';
+import { isPosture, POSTURES } from './prompts.js';
 
 type CliOptions = {
   command: 'interactive' | 'exec';
@@ -220,9 +223,11 @@ function modeLabel(): string {
 }
 
 function postureLabel(): string {
-  return agent.getPosture() === 'raw'
-    ? theme.warn.bold('raw · uncensored persona, no coding scaffolding')
-    : theme.accent.bold('coding · uncensored agentic coding assistant');
+  const posture = agent.getPosture();
+  if (posture === 'raw') return theme.warn.bold('raw · uncensored persona, no coding scaffolding');
+  if (posture === 'bug-hunter')
+    return theme.danger.bold('bug-hunter · default bug-hunter skill, full hunt mode');
+  return theme.accent.bold('coding · uncensored agentic coding assistant');
 }
 
 function thinkingLabel(): string {
@@ -270,7 +275,8 @@ const agent = new HardrestAgent({
   commandTimeoutMs: config.commandTimeoutMs,
   summarizeOnPrune: config.summarizeOnPrune,
   maxSummaryTokens: config.maxSummaryTokens,
-  mcpServers: config.mcpServers,
+  mcpServers: withDefaultMcpServers(config.mcpServers),
+  skills: config.skills,
   toolPolicy,
   onThinking: (text) => {
     if (cli.command === 'exec') {
@@ -387,7 +393,8 @@ const agent = new HardrestAgent({
 
 const HELP_TEXT = [
   theme.accent('/mode') + theme.dim(' (or /bypass, /auto) — toggle ask ⇄ bypass permission mode'),
-  theme.accent('/posture') + theme.dim(' — toggle coding ⇄ raw system prompt'),
+  theme.accent('/posture') + theme.dim(' — cycle coding → bug-hunter → raw system prompt'),
+  theme.accent('/skills') + theme.dim(' — list built-in default skills and MCP state'),
   theme.accent('/thinking') +
     theme.dim(' — toggle the reasoning panel shown ⇄ hidden (display only)'),
   theme.accent('/save [name]') + theme.dim(' — save the current conversation to disk'),
@@ -711,9 +718,34 @@ async function handleLine(line: string): Promise<void> {
   }
 
   if (lower === '/posture') {
-    const next = agent.getPosture() === 'raw' ? 'coding' : 'raw';
+    const idx = POSTURES.indexOf(agent.getPosture());
+    const next = POSTURES[(idx + 1) % POSTURES.length];
     agent.setPosture(next);
     console.log('\nPosture → ' + postureLabel() + '\n');
+    prompt();
+    return;
+  }
+
+  if (lower === '/skills') {
+    console.log('');
+    for (const skill of BUILTIN_SKILLS) {
+      const active =
+        agent.getPosture() === 'bug-hunter' && skill.name === 'bug-hunter'
+          ? 'active (posture)'
+          : config.skills.includes(skill.name)
+            ? 'active (default)'
+            : 'off';
+      console.log(
+        '  ' + theme.accent(skill.name) + theme.dim(` — ${active}`) + '\n    ' + skill.description
+      );
+    }
+    console.log(
+      theme.dim(
+        bugHunterMcpBinary()
+          ? '  bug-hunter MCP: ' + bugHunterMcpBinary()
+          : '  bug-hunter MCP binary not installed; build mcp/bug-hunter or rerun install.sh with Go present.'
+      ) + '\n'
+    );
     prompt();
     return;
   }
@@ -833,7 +865,7 @@ async function handleLine(line: string): Promise<void> {
       const data = loadSession(name);
       agent.setHistory(data.messages);
       agent.setSummary(typeof data.summary === 'string' ? data.summary : '');
-      if (data.posture === 'coding' || data.posture === 'raw') {
+      if (isPosture(data.posture)) {
         agent.setPosture(data.posture);
       }
       console.log(theme.accent(`\nLoaded session "${name}" (${data.messages.length} messages).\n`));
@@ -1040,7 +1072,7 @@ async function handleLine(line: string): Promise<void> {
         const data = loadSession(latest.name);
         agent.setHistory(data.messages);
         agent.setSummary(typeof data.summary === 'string' ? data.summary : '');
-        if (data.posture === 'coding' || data.posture === 'raw') agent.setPosture(data.posture);
+        if (isPosture(data.posture)) agent.setPosture(data.posture);
         console.log(
           theme.accent(`\nResumed session "${latest.name}" (${data.messages.length} messages).\n`)
         );

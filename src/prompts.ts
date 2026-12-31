@@ -1,4 +1,12 @@
-export type Posture = 'coding' | 'raw';
+import { skillsPromptBlock } from './skills.js';
+
+export type Posture = 'coding' | 'raw' | 'bug-hunter';
+
+export const POSTURES: Posture[] = ['coding', 'bug-hunter', 'raw'];
+
+export function isPosture(value: unknown): value is Posture {
+  return value === 'coding' || value === 'raw' || value === 'bug-hunter';
+}
 
 export interface ModelIdentity {
   model: string;
@@ -74,7 +82,14 @@ export const SYSTEM_PROMPT_RAW = rawPrompt({
  */
 export function systemPromptFor(
   posture: Posture,
-  identity: ModelIdentity = { model: 'configured model', provider: 'configured provider' }
+  identity: ModelIdentity = { model: 'configured model', provider: 'configured provider' },
+  skills?: string[]
 ): string {
-  return posture === 'raw' ? rawPrompt(identity) : codingPrompt(identity);
+  if (posture === 'raw') return rawPrompt(identity);
+  const base = codingPrompt(identity);
+  // Default built-in skills ride along in the coding posture; the
+  // bug-hunter posture always carries the bug-hunter skill in full.
+  const selection = posture === 'bug-hunter' ? ['bug-hunter'] : skills;
+  const block = skillsPromptBlock(selection);
+  return block ? `${base}\n\n${block}` : base;
 }

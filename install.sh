@@ -72,6 +72,20 @@ cd "$INSTALL_DIR"
 npm install --no-audit --no-fund
 npm run build
 
+# Build the bundled bug-hunter MCP server (default skill tools).
+# Needs Go; without Go the skill still loads, only its tools wait.
+if command -v go >/dev/null 2>&1; then
+  mkdir -p "$HOME/.hardrest/bin"
+  if (cd "$INSTALL_DIR/mcp/bug-hunter" && go build -o "$HOME/.hardrest/bin/bug-hunter-mcp" .); then
+    echo "install: built bug-hunter MCP to ~/.hardrest/bin/bug-hunter-mcp"
+  else
+    echo "install: warning: bug-hunter MCP build failed"
+  fi
+else
+  echo "install: Go not found; bug-hunter skill loads without its MCP tools."
+  echo "install: install Go and rerun to build mcp/bug-hunter."
+fi
+
 mkdir -p "$BIN_DIR"
 ln -sf "$INSTALL_DIR/dist/index.js" "$BIN_DIR/hardrest"
 chmod +x "$INSTALL_DIR/dist/index.js"
